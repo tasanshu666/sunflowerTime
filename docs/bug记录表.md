@@ -1323,3 +1323,23 @@ UPDATE plants SET stage = 0, growth_progress = 0.0, stage_started_at = <unix秒>
 - **最终定稿（玄参已裁定维持现状）**：en 已用完且非免费券时，`inlineBodyOf` 返回 `动作词 ·\nUsed up`（如 `Feed ·\nUsed up`），主动去掉 `Today: ` 前缀，换两行且末行完整；zh 与其他状态零回归；**卡宽维持 136*uiScale，`maxWidth*textScaler` 公式作废**。曾为 Ahem 字体临时放宽的 `didExceedMaxLines` 断言已撤销、恢复严格判据，错误注释改为实测值。
 - **磁盘事实**：`lib/presentation/child/widgets/guard_buff_chip.dart` md5 `0ae5f8f493f305a1ec2650f63fb1d851`；`test/guard/guard_buff_inline_chip_test.dart` md5 `680f2de2665e9ee4a5374c30a7ee643d`。QA 真 Roboto 新探针 `test/guard/qa_guard_buff_roboto_orphan_test.dart` **4/4 绿**、目标测试 `guard_buff_inline_chip_test.dart` **14/14 绿**（主理人本地复算同）；QA 第 2 轮 44/44 组合、全量 5831、真 Roboto 180 组合全绿；analyze **0e/0w/76i**；en_overflow_probe 绿。
 - **状态**：✅ 孤行/超高 Bug 已修；✅ QA 第 2 轮 **NoOne**；✅ 玄参定夺维持现状；🔴 本轮未 git commit / push。
+
+## F213 · 🔴 选种卡背面简介显示不全（手机 zh/en · 已修复 · 待玄参模拟器确认）
+
+| 项 | 内容 |
+|---|---|
+| **发现** | 2026-11-30，C150 四物种接入后玄参双模拟器回归反馈：手机端（中文 + 英文）点击植物卡片翻面后，背面植物简介显示不全（附截图）。明确要求**卡片大小/高度不变**，在卡片内部右侧加滑块让文字可滚动完整显示。详见裁定表 **C151-A**。 |
+| **真 Bug（1 项）** | `garden_page.dart` 的 `_backFace()` 故事区用 `Expanded + Text(lore.story, maxLines: 4, overflow: ellipsis)`，固定卡高下长文案第 4 行被吞且无任何滚动手段，zh/en 均复现。<br>**修法**：新增 `ScrollController _storyScrollCtrl`（`dispose` 中释放），故事区改 `RawScrollbar(controller, thumbVisibility: true, thickness: 3.5, radius: 2)` 包 `SingleChildScrollView(controller, padding: EdgeInsets.only(right: 9))`，去掉 `maxLines`/`overflow` 让全文可达。🔴 **卡片高度行 `height: kPlantCardHeight * uiScaleOf(context)` 逐字未改**，卡宽/字号/其它视觉零改动。 |
+| **非 Bug（1 项 · 定性）** | QA 第 1 轮在 en + textScale 1.3 下报「背面头部 Column 8px 底部溢出」——在干净基线 `61780d4` 上同一断言同样红，属**既有无关问题**，与本批修复无关。测试夹具据实分流：zh 用 1.3（中文故事短、头部无此问题）、en 用 1.0（长故事已足够溢出，绕开既有头部红），两档都真走滚动路径。 |
+| **测试** | 新增 `test/verify/qa_species_card_back_scroll_test.dart`（5 例：zh/en 各「全文可读 + 滚到末尾」与「垂直拖拽不误触翻面」+ 1 源码守卫）。真实 widget 路径（装配 `GardenPage` → 点空盆开选种弹窗 → 点卡翻面），断言 `RawScrollbar` + `SingleChildScrollView` 在场、故事 `Text` 无 `maxLines`/无 `overflow`、背面 Container 高度仍严格 `= kPlantCardHeight * uiScaleOf(context)`、`jumpTo(maxScrollExtent)` 全文可达、拖拽后仍在背面。源码守卫钉死高度行逐字未改、故事区无 `maxLines: 4`、控制器已释放。 |
+| **状态** | ✅ 代码 + 测试 + 文档已同步；✅ **玄参 iPhone 17 双模拟器复测通过**（「植物卡片说明显示完全了，测试通过」）——背面右侧滑块可滚全文、卡高/尺寸未变；✅ **已授权提交**（2026-11-30，与 F214 同批，提交号以 `git log --oneline -1` 为准）。 |
+
+## F214 · 🔴 除虫动画中浇水导致虫未清 + 全花园锁死（iPad Pro 13 · 已修复 · 待玄参模拟器确认）
+
+| 项 | 内容 |
+|---|---|
+| **发现** | 2026-11-30，玄参 iPad Pro 13 花园页点除虫，动画未播完时又选中花盆点浇水；此后虫子未被清理仍在盆上，且花园其他盆的杂草/虫子都无法清理、无法选中。详见裁定表 **C151-B**。 |
+| **真 Bug（1 项 · 并发状态机锁死）** | **根因链**：`_clearPest` 写库成功后 `setState(_busy = true)` 并 `_playCareEffect(pest, onFinished: _onClearAnimated)`；动画期间 `CareEffectOverlay` 是 `IgnorePointer`，花盆点击未被挡；`_openCareSheet` / `_openPlantSheet` 原**无 `_busy` 闸门** ⇒ 浇水成功调 `_playCareEffect(water)` **直接覆盖** `_activeEffect` ⇒ 旧 pest spec 的 `onFinished`（`_onClearAnimated`）永不执行 ⇒ `_busy` 恒 true、`_suppressTickets` 恒非空、`_suppressReload` 抑制刷新 ⇒ 虫还在、全花园点击被挡，形成不可逆锁死。<br>**修法（两处）**：① `_openCareSheet` / `_openPlantSheet` 首行加 `if (_busy) return;`（入口闸门，动画期间不弹任何面板）；② `_playCareEffect` 覆盖 `_activeEffect` 前先摘出旧 `onFinished`，`setState` 之后补调 `superseded()`（不在 setState 内嵌套），保证被抢占动效的业务收尾恰好结算一次。 |
+| **测试** | 新增 `test/verify/qa_garden_care_concurrency_test.dart`（4 例）：真实 widget 路径①演出中点有植物盆不弹 `PlantCareCard`、②演出中另一盆浮标被挡且票据释放后仍可正常清除（不泄漏刷新）；③同构最小 `StatefulWidget` 复刻单槽 effect 覆盖语义（旧回调恰好结算一次、新 spec 留到自己的 onComplete）；④源码守卫钉死两个面板闸门 + 覆盖兜底三行。夹具补 just_audio 平台桩 + `AudioService.resetForTest()` + path_provider mock，点击花盆底部中间避开木牌热区，末尾 `pump(6s)` 排空 SnackBar/飘字 timer。 |
+| **复验** | QA 独立复验：全量 **6092 通过 / 1 失败**（唯一失败 `premium_alipay_entry_test.dart:251` 在干净基线 `61780d4` 上同样失败，既有无关）；`flutter analyze` **0 error / 0 warning / 76 info**（全为既有 info）；新增两文件 **9/9 全绿**；**3 组变异 RED-GREEN** 通过、恢复后 md5 一致；路由 **NoOne**。QA 变异自证确认守卫有效（M1 闸门去掉 / M2 补调去掉 / M3 卡背滚动去掉均转红）。 |
+| **状态** | ✅ 代码 + 测试 + 文档已同步；✅ **玄参 iPad Pro 13 双模拟器复测通过**——确认动画期间花盆不可点、除虫动画中不能选杂草，即入口闸门生效，「这样一来不容易出问题」可接受；✅ **已授权提交**（2026-11-30，与 F213 同批，提交号以 `git log --oneline -1` 为准）。 |

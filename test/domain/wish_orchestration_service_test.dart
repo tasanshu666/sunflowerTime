@@ -367,7 +367,7 @@ void main() {
         isPremium: () => false,
         focusLevelOf: () => 40,
       );
-      expect(await lv40.currentWishSlotQuota(), 10);
+      expect(await lv40.currentWishSlotQuota(), 5);
       final Wish created = await lv40.createWish(
           text: 'another wish',
           category: WishCategory.gift,

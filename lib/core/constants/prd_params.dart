@@ -3705,14 +3705,18 @@ const double kGuardChestCardTopReserve = 12;
 // 许愿树 · 数值单点（架构 A7.2 / PRD W22；字面量全仓只出现在本文件）
 // ══════════════════════════════════════════════════════════════════
 
-/// 挂载位基数（Lv.0）+ 完整版倍数；阶梯拐点只取 [kFocusLevelTitleLevels]。
+/// 挂载位基数（Lv.0）；阶梯拐点只取 [kFocusLevelTitleLevels]。
+/// 🔴 玄参 2026-11-30 晚拍板：付费档与免费同速逐级 +1（原「完整版倍数」
+/// `kWishSlotPremiumMultiplier` 已弃用并从本文件删除），两档只是天花板不同，
+/// 剩余付费额度顺延至 Lv20 / Lv25 / Lv30 / Lv35 / Lv40。
 const int kWishSlotBaseFree = 1;
-const int kWishSlotPremiumMultiplier = 2;
 
-/// 满级天花板（只做矩阵登记 / 展示，不参与业务判定）。
-/// G10：free 天花板 = 1 + [kFocusLevelTitleLevels].length。
-const int kWishSlotMaxFree = 10;
-const int kWishSlotMaxPremium = 20;
+/// 满级天花板（矩阵登记 / 买断页展示，并作为 `wishSlotQuotaFor` 的钳制上限）。
+/// 🔴 玄参 2026-11-30 拍板：**普通用户 5 个蛋、付费用户 10 个蛋**（口径
+/// 从「10 / 20」收紧；2026-11-30 晚再拍板付费取消 ×2 提前到顶，改为与免费
+/// 同速逐级 +1、剩余 5 颗顺延到 Lv20~40 五个节点）。
+const int kWishSlotMaxFree = 5;
+const int kWishSlotMaxPremium = 10;
 
 /// 目标值区间（6 个，唯一真源）。
 const int kWishGoalFocusMinutesDefault = 30;

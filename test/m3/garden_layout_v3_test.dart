@@ -126,11 +126,12 @@ double _contrastRatio(Color fg, Color bg) {
 /// **不引用**被测常量 [kGardenSignNormalizedRect]（破自指 → 改常量必红）。
 ///
 /// 标定来源：`background.jpg`（2026-11-06 无字版新图，flood-fill 从牌面中心按
-/// 亮橙木色连通扩散）牌面 x 96~356 / y 2026~2178，热区外扩后 x 91~361 / y 1998~2204，
-/// 画布 1408×3104。
+/// 亮橙木色连通扩散）牌面 x 96~356 / y 2026~2178（260×152），画布 1408×3104。
+/// 🔴 玄参 2026-11-30：热区外扩撤销（旧外扩 x 91~361 / y 1998~2204 作废），
+/// 热区 = 牌面矩形。
 Rect _expectedSignScreenRect(Size box) {
   const double srcW = 1408, srcH = 3104;
-  const double x0 = 91, x1 = 361, y0 = 1998, y1 = 2204;
+  const double x0 = 96, x1 = 356, y0 = 2026, y1 = 2178;
   final double scale = math.max(box.width / srcW, box.height / srcH);
   final double drawnW = srcW * scale, drawnH = srcH * scale;
   final double ox = (box.width - drawnW) / 2;
@@ -378,7 +379,7 @@ void main() {
       expect(bottom, greaterThan(gardenCoverRect(box).top));
     });
 
-    test('比例常量 = 0.64（C48；2026-11-06 新图下仍成立：木牌热区顶 0.6437 > 0.64）', () {
+    test('比例常量 = 0.64（C48；木牌顶 0.6527 > 0.64，2026-11-30 热区收窄后余量更大）', () {
       expect(kGardenPotAreaBottomFraction, closeTo(0.64, 1e-9));
     });
   });
@@ -448,15 +449,16 @@ void main() {
       expect(actual.bottom, closeTo(expected.bottom, 0.05));
     });
 
-    test('360×780：硬钉实测值（2026-11-06 新图重标 23.27 / 504.03 / 92.30 / 556.70）', () {
+    test('360×780：硬钉实测值（2026-11-30 热区=牌面 24.55 / 511.19 / 91.02 / 550.06）', () {
       const Size box = Size(360, 780);
       final Rect r = gardenSignScreenRect(box);
-      expect(r.left, closeTo(23.27, 0.05));
-      expect(r.top, closeTo(504.03, 0.05));
-      expect(r.right, closeTo(92.30, 0.05));
-      expect(r.bottom, closeTo(556.70, 0.05));
-      expect(r.width, closeTo(69.03, 0.05));
-      expect(r.height, closeTo(52.67, 0.05));
+      expect(r.left, closeTo(24.55, 0.05));
+      expect(r.top, closeTo(511.19, 0.05));
+      expect(r.right, closeTo(91.02, 0.05));
+      expect(r.bottom, closeTo(550.06, 0.05));
+      // 牌面 260×152 源像素 → 尺寸 66.48×38.86。
+      expect(r.width, closeTo(66.48, 0.05));
+      expect(r.height, closeTo(38.86, 0.05));
       // cover 上下裁切证据（origin.dy 为负 → 木牌整体上移）。
       expect(gardenCoverRect(box).top, closeTo(-6.8182, 0.01));
     });
@@ -469,13 +471,35 @@ void main() {
       expect(r.top, closeTo(expected.top, 0.05));
       expect(r.right, closeTo(expected.right, 0.05));
       expect(r.bottom, closeTo(expected.bottom, 0.05));
-      // 2026-11-06 新图：270×206 源像素热区 → 尺寸 76.70×58.52。
-      expect(r.width, closeTo(76.70, 0.2));
-      expect(r.height, closeTo(58.52, 0.2));
+      // 2026-11-30 热区=牌面：260×152 源像素 → 尺寸 73.86×43.18。
+      expect(r.width, closeTo(73.86, 0.2));
+      expect(r.height, closeTo(43.18, 0.2));
       expect(gardenCoverRect(box).top, closeTo(-0.9091, 0.01));
     });
 
-    test('多屏宽下宽高 ≥ 44 逻辑像素且基本落在容器内', () {
+    test('🔴 热区矩形必须等于牌面矩形（玄参 2026-11-30 撤销外扩；防外扩回归）', () {
+      // 牌面 flood-fill 实测：x 96~356 / y 2026~2178（260×152），画布 1408×3104。
+      // 2026-11-06 曾外扩到 x 91~361 / y 1998~2204 凑 44pt 热区，玄参反馈
+      // 「热区超出木牌、上方空白也能点」后撤销 —— 任何方向的外扩都会让本条转红。
+      const double srcW = 1408, srcH = 3104;
+      const double faceLeft = 96 / srcW;
+      const double faceTop = 2026 / srcH;
+      const double faceRight = 356 / srcW;
+      const double faceBottom = 2178 / srcH;
+      expect(kGardenSignNormalizedRect.left, closeTo(faceLeft, 1e-6),
+          reason: '热区左界必须 = 牌面左界（不得向左外扩）');
+      expect(kGardenSignNormalizedRect.top, closeTo(faceTop, 1e-6),
+          reason: '热区顶必须 = 牌面顶（不得向上外扩——本次缺陷的直接来源）');
+      expect(kGardenSignNormalizedRect.right, closeTo(faceRight, 1e-6),
+          reason: '热区右界必须 = 牌面右界（不得向右外扩）');
+      expect(kGardenSignNormalizedRect.bottom, closeTo(faceBottom, 1e-6),
+          reason: '热区底必须 = 牌面底（不得向下外扩）');
+    });
+
+    test('多屏宽下热区宽 ≥ 44 逻辑像素且基本落在容器内（高度以视觉不超出为准）', () {
+      // 🔴 玄参 2026-11-30 权衡：热区收窄到牌面矩形后，iPhone 390×844 下牌面高
+      // ≈42pt（略低于 44pt 触控指南）——玄参明确要求**以视觉不超出木牌为准**，
+      // 故本条只钉宽度下限与容器边界，高度改钉「牌面实测比例」合理区间。
       for (final Size box in <Size>[
         const Size(320, 640),
         const Size(360, 780),
@@ -484,12 +508,21 @@ void main() {
       ]) {
         final Rect r = gardenSignScreenRect(box);
         expect(r.width, greaterThanOrEqualTo(44), reason: '容器 $box');
-        expect(r.height, greaterThanOrEqualTo(44), reason: '容器 $box');
+        expect(r.height, greaterThanOrEqualTo(30), reason: '容器 $box（矮屏 320×640 ≈34.6pt）');
         expect(r.left, greaterThanOrEqualTo(-1), reason: '容器 $box');
         expect(r.top, greaterThanOrEqualTo(-1), reason: '容器 $box');
         expect(r.right, lessThanOrEqualTo(box.width + 1), reason: '容器 $box');
         expect(r.bottom, lessThanOrEqualTo(box.height + 1), reason: '容器 $box');
+        // 热区必须严格贴合牌面比例（260×152 / 1408×3104），防悄悄改尺寸。
+        expect(r.height / r.width, closeTo(152 / 260, 0.01), reason: '容器 $box');
       }
+      // 玄参提到的两档机型：390×844 ≈42.1pt（略低于 44 指南）、iPad 1032×1376
+      // 尺寸更大必然 ≥44。
+      final double iphoneH = gardenSignScreenRect(const Size(390, 844)).height;
+      expect(iphoneH, closeTo(42.11, 0.2),
+          reason: 'iPhone 390×844 牌面高 ≈42pt（玄参拍板接受，低于 44pt 指南）');
+      expect(gardenSignScreenRect(const Size(1032, 1376)).height,
+          greaterThanOrEqualTo(44));
     });
   });
 

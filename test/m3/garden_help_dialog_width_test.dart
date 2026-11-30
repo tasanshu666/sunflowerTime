@@ -31,8 +31,8 @@ Widget _dialogHarness() {
                 const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight:
-                    (viewport.maxHeight - 48).clamp(0.0, double.infinity),
+                // 与生产 _showGardenHelp 同源：玄参 2026-11-30 限屏高七成。
+                maxHeight: gardenHelpDialogMaxHeight(viewport.maxHeight),
               ),
               child: SizedBox(
                 width: gardenHelpDialogWidth(viewport.maxWidth),
@@ -70,11 +70,11 @@ Future<bool> _pumpUntil(
 }
 
 /// 渲染**真实** `GardenPage` → 点木牌热区 → 走生产 `_showGardenHelp()`，
-/// 返回真弹窗里 `GardenHelpSheet` 的实测宽度。
+/// 返回真弹窗里 `GardenHelpSheet` 的实测几何（宽 / 高 / 全局矩形）。
 ///
 /// 与 [_measuredWidth] 的关键区别：**不**自建布局、不复刻约束，量到的就是
 /// `garden_page.dart` 里 `_showGardenHelp` 的 pageBuilder 渲染结果。
-Future<double> _realDialogWidth(WidgetTester tester, Size viewport) async {
+Future<Rect> _realDialogRect(WidgetTester tester, Size viewport) async {
   tester.view.physicalSize = viewport;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -94,12 +94,12 @@ Future<double> _realDialogWidth(WidgetTester tester, Size viewport) async {
   final bool shown = await _pumpUntil(tester, () => sheet.evaluate().isNotEmpty);
   expect(shown, isTrue, reason: '点木牌后「玩法说明」真弹窗未出现');
 
-  // 真实弹窗有 200ms fade + scale(0.92→1.0) 转场；量宽度前等转场收敛，
-  // 否则 scale<1 会让实测宽度偏小。300ms 覆盖动画并留余量。
+  // 真实弹窗有 200ms fade + scale(0.92→1.0) 转场；量几何前等转场收敛，
+  // 否则 scale<1 会让实测尺寸偏小。300ms 覆盖动画并留余量。
   await tester.pump(const Duration(milliseconds: 300));
-  final double width = tester.getSize(sheet).width;
+  final Rect rect = tester.getRect(sheet);
   expect(tester.takeException(), isNull);
-  return width;
+  return rect;
 }
 
 void main() {
@@ -151,14 +151,15 @@ void main() {
   group('真实弹窗宽度（生产 _showGardenHelp，非自建 harness）', () {
     testWidgets('iPhone 竖屏 390：真实弹窗宽 ==350，手机观感不变',
         (WidgetTester tester) async {
-      expect(await _realDialogWidth(tester, const Size(390, 844)), 350.0);
+      final Rect rect =
+          await _realDialogRect(tester, const Size(390, 844));
+      expect(rect.width, 350.0);
     });
 
     testWidgets('iPad 竖屏 834：真实弹窗宽 ==600 且宽约束 tight（防松约束回归）',
         (WidgetTester tester) async {
-      final double width =
-          await _realDialogWidth(tester, const Size(834, 1194));
-      expect(width, 600.0,
+      final Rect rect = await _realDialogRect(tester, const Size(834, 1194));
+      expect(rect.width, 600.0,
           reason: '真实弹窗必须按屏宽定宽，而不是内容固有宽或硬编码 420');
 
       // 🔴 仅量渲染宽不足以区分 tight / 松约束：本 sheet 的 _HelpRow 内有
@@ -177,6 +178,55 @@ void main() {
       expect(decorBox.constraints.minWidth, 600.0,
           reason: '宽度必须是 tight（SizedBox），ConstrainedBox(maxWidth) 是松约束');
       expect(decorBox.constraints.maxWidth, 600.0);
+    });
+  });
+
+  // ── 玄参 2026-11-30 第三轮：高度限屏高七成（弹窗不再压满全屏）───────────
+  group('gardenHelpDialogMaxHeight 纯函数', () {
+    test('比例常量 == 0.72（屏高七成，上下各留约 14%）', () {
+      expect(kGardenHelpDialogMaxHeightRatio, 0.72);
+    });
+
+    test('iPhone 844 / iPad 1372：上限 = 视口高 × 0.72', () {
+      expect(gardenHelpDialogMaxHeight(844), closeTo(607.68, 0.0001));
+      expect(gardenHelpDialogMaxHeight(1032), closeTo(743.04, 0.0001));
+      expect(gardenHelpDialogMaxHeight(1372), closeTo(987.84, 0.0001));
+      // 必须显著小于旧的「全屏 − 48」，否则等于没修。
+      expect(gardenHelpDialogMaxHeight(844), lessThan(844 - 48));
+    });
+
+    test('极端矮视口钳到 0，不产生负高度', () {
+      expect(gardenHelpDialogMaxHeight(0), 0.0);
+      expect(gardenHelpDialogMaxHeight(-844), 0.0);
+    });
+  });
+
+  group('真实弹窗高度与垂直居中（生产 _showGardenHelp）', () {
+    /// 高度断言共用体：≤ 屏高×0.72 + 容差，且上下间隙对称（视觉居中）。
+    void expectFitsAndCentered(Rect rect, Size viewport, String device) {
+      final double cap = viewport.height * kGardenHelpDialogMaxHeightRatio;
+      expect(rect.height, lessThanOrEqualTo(cap + 1.0),
+          reason: '$device：弹窗实测高度 ${rect.height} 不得超过屏高七成 $cap');
+      expect(rect.height, lessThan(viewport.height - 48),
+          reason: '$device：必须严格小于旧的「全屏 − 48」上限（压满全屏即回归）');
+      final double topGap = rect.top;
+      final double bottomGap = viewport.height - rect.bottom;
+      expect((topGap - bottomGap).abs(), lessThan(2.0),
+          reason: '$device：弹窗必须垂直居中（顶隙 $topGap ≈ 底隙 $bottomGap）');
+    }
+
+    testWidgets('iPhone 390×844：弹窗高 ≤ 屏高七成且垂直居中',
+        (WidgetTester tester) async {
+      const Size viewport = Size(390, 844);
+      final Rect rect = await _realDialogRect(tester, viewport);
+      expectFitsAndCentered(rect, viewport, 'iPhone');
+    });
+
+    testWidgets('iPad 1032×1372：弹窗高 ≤ 屏高七成且垂直居中',
+        (WidgetTester tester) async {
+      const Size viewport = Size(1032, 1372);
+      final Rect rect = await _realDialogRect(tester, viewport);
+      expectFitsAndCentered(rect, viewport, 'iPad');
     });
   });
 
@@ -208,6 +258,28 @@ void main() {
       expect(
           lines.where((String line) => line.trimLeft() == regression), isEmpty,
           reason: 'maxWidth 是松约束，会让内容收缩，正是 2026-11-20 二次真机反馈的根因');
+    });
+
+    test('_showGardenHelp 高度上限必须走 gardenHelpDialogMaxHeight（屏高七成）', () {
+      const String sourcePath =
+          'lib/presentation/child/pages/garden_page.dart';
+      final List<String> lines = File(sourcePath).readAsLinesSync();
+      const String target =
+          'maxHeight: gardenHelpDialogMaxHeight(viewport.maxHeight),';
+      final List<int> hits = <int>[];
+      for (int i = 0; i < lines.length; i++) {
+        if (lines[i].trimLeft() == target) hits.add(i + 1);
+      }
+      expect(hits, isNotEmpty,
+          reason: '$sourcePath 的 _showGardenHelp 必须用 `$target` 限高；'
+              '退回「全屏 − 48」或裸 0.72 字面量时本守卫与真实弹窗高度测试都会转红');
+      // 旧的满屏公式不得残留。
+      expect(
+        lines.any((String line) =>
+            line.contains('maxHeight') &&
+            line.contains('viewport.maxHeight - 48')),
+        isFalse,
+        reason: '旧的「全屏 − 48」满屏高度公式必须已删除（玄参 2026-11-30 弹窗压满全屏）');
     });
   });
 }

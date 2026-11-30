@@ -4050,6 +4050,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wishScenePoolLabel => '愿望池';
 
   @override
+  String get wishBoxListHint => '暂时没能实现的愿望可以先放在收藏箱里，以后再拿出来实现';
+
+  @override
+  String get wishPoolListHint => '这里放着已经实现的愿望，点开看看它们是怎么做到的';
+
+  @override
+  String get wishHelpRule1 => '点「开始许愿」写下愿望，它会变成一颗蛋挂在树上';
+
+  @override
+  String get wishHelpRule2 => '给愿望想办法、坚持打卡，蛋就会慢慢长大';
+
+  @override
+  String get wishHelpRule3 => '随着专注等级提升，会解锁更多愿望栏';
+
+  @override
+  String get wishHelpRule4 => '实现的愿望会搬进愿望池，暂时不做的先收进收藏箱';
+
+  @override
   String get gardenWishTreeEntryLabel => '许愿树';
 
   @override

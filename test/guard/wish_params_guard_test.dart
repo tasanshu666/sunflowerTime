@@ -24,11 +24,12 @@ void main() {
     expect(kWishGoalTaskCountMax, 5);
   });
 
-  test('2 个挂载位常量 + 2 个天花板常量', () {
+  test('1 个挂载位基数 + 2 个天花板常量（玄参 2026-11-30 拍板 5/10）', () {
     expect(kWishSlotBaseFree, 1);
-    expect(kWishSlotPremiumMultiplier, 2);
-    expect(kWishSlotMaxFree, 10);
-    expect(kWishSlotMaxPremium, 20);
+    // 原 kWishSlotPremiumMultiplier（=2）已随 2026-11-30 晚拍板删除：
+    // 付费与免费同速逐级 +1，剩余额度顺延至 Lv20~40，不再有倍数真源。
+    expect(kWishSlotMaxFree, 5);
+    expect(kWishSlotMaxPremium, 10);
   });
 
   test('M1/M2 数值（里程碑步长 / 软门槛 / 文本长度双阈值）', () {

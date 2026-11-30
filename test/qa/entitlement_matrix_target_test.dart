@@ -23,7 +23,7 @@ const Set<FeatureKey> _tightenedInPhase4 = <FeatureKey>{
   FeatureKey.rewardTemplateCount,
   FeatureKey.deepReport,
   FeatureKey.titlePerks,
-  FeatureKey.wishSlot, // 许愿树：登记的是满级天花板 10/20，实际额度走 wishSlotQuotaFor
+  FeatureKey.wishSlot, // 许愿树：登记的是满级天花板 5/10，实际额度走 wishSlotQuotaFor
   FeatureKey.guardUltimate, // 守卫大招：一次性买断解锁（free 关闭 / premium 开启）
 };
 

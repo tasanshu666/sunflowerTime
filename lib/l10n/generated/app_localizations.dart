@@ -7115,6 +7115,42 @@ abstract class AppLocalizations {
   /// **'愿望池'**
   String get wishScenePoolLabel;
 
+  /// 收藏箱弹窗顶部说明（玄参 2026-11-30 第四轮 B1，玄参原话）
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时没能实现的愿望可以先放在收藏箱里，以后再拿出来实现'**
+  String get wishBoxListHint;
+
+  /// 愿望池弹窗顶部说明（玄参 2026-11-30 第四轮 B1）
+  ///
+  /// In zh, this message translates to:
+  /// **'这里放着已经实现的愿望，点开看看它们是怎么做到的'**
+  String get wishPoolListHint;
+
+  /// No description provided for @wishHelpRule1.
+  ///
+  /// In zh, this message translates to:
+  /// **'点「开始许愿」写下愿望，它会变成一颗蛋挂在树上'**
+  String get wishHelpRule1;
+
+  /// No description provided for @wishHelpRule2.
+  ///
+  /// In zh, this message translates to:
+  /// **'给愿望想办法、坚持打卡，蛋就会慢慢长大'**
+  String get wishHelpRule2;
+
+  /// 玩法说明第 3 条（玄参 2026-11-30 第四轮 B2 要求必须注明）
+  ///
+  /// In zh, this message translates to:
+  /// **'随着专注等级提升，会解锁更多愿望栏'**
+  String get wishHelpRule3;
+
+  /// No description provided for @wishHelpRule4.
+  ///
+  /// In zh, this message translates to:
+  /// **'实现的愿望会搬进愿望池，暂时不做的先收进收藏箱'**
+  String get wishHelpRule4;
+
   /// 花园右上角许愿树入口的短标签（玄参 v0.3 真机反馈 1：96dp 内完整显示；与页面标题 wishTreeTitle 分离）
   ///
   /// In zh, this message translates to:

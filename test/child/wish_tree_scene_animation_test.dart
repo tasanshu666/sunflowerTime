@@ -162,12 +162,41 @@ void main() {
       );
 
       // 蛋的纵向坐标必须按树**高**算（3:4 后与宽不同）。
+      // 2026-11-30 椭圆环圈层改版：单颗蛋 → 外圈正中大蛋（depth 0 / dx 居中 /
+      // dy = 外圈 dyFront / scale = outerEggScale），槽位由纯函数
+      // [WishTreeScene.eggSlotsFor] 给出；sceneWidth 与 maxBottomDy 均与
+      // 生产 build 同参数推导（防口径漂移）。
       final Positioned eggBox = _positionedOf(tester, const Key('egg_0'));
       const double eggSize = 800 * WishTreeSceneLayout.eggSizeRatio;
+      final double treeTop = islandY - 0.9323 * 432;
+      final EggDepthSlot slot0 = WishTreeScene.eggSlotsFor(
+        1,
+        eggSize: eggSize,
+        sceneWidth: 800,
+        treeWidth: 324,
+        treeHeight: 432,
+        maxBottomDy: WishTreeScene.eggActionSafeMaxBottomDy(
+          sceneHeight: 600,
+          actionSize: 92,
+          treeTop: treeTop,
+          treeHeight: 432,
+        ),
+      ).first;
+      expect(slot0.depth, 0, reason: '单颗蛋必须落在外圈（先挂的蛋最大最好点）');
+      expect(slot0.dx, closeTo(0.5, 1e-9),
+          reason: '单颗蛋 = 外圈正中（θ=90°，dx 居中）');
+      expect(slot0.scale, WishTreeScene.outerEggScale,
+          reason: '少蛋恒在外圈大蛋位（外圈优先填充铁律）');
+      expect(eggBox.width, closeTo(eggSize * slot0.scale, 1e-6));
       expect(
         eggBox.top,
-        closeTo(treeBox.top! + WishTreeScene.eggSpots[0].dy * 432 - eggSize / 2,
+        closeTo(treeBox.top! + slot0.dy * 432 - eggSize * slot0.scale / 2,
             1e-6),
+      );
+      expect(
+        eggBox.left,
+        closeTo(238 + slot0.dx * 324 - eggSize * slot0.scale / 2, 1e-6),
+        reason: '横向按树框宽算（treeLeft = (800-324)/2 = 238）',
       );
     });
 

@@ -20,7 +20,12 @@ String _functionBody(String source, String signature) {
 
 void main() {
   const List<int> levels = <int>[0, 1, 4, 5, 10, 15, 20, 25, 30, 35, 39, 40];
+  // 🔴 玄参 2026-11-30 晚拍板：free 保持原样（Lv15 触顶 5）；premium 取消 ×2，
+  // 与 free 同速逐级 +1、天花板 10 —— Lv20 起继续 6/7/8/9/10，剩余 5 颗顺延。
+  // 两表独立写死（不互相派生），逐位对应 levels，防止倍数口径回退。
   const List<int> freeExpected =
+      <int>[1, 2, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5];
+  const List<int> premiumExpected =
       <int>[1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 9, 10];
 
   group('G1~G4 阶梯行为', () {
@@ -37,8 +42,8 @@ void main() {
         lastFree = free;
         lastPremium = premium;
       }
-      expect(lastFree, 10);
-      expect(lastPremium, 20);
+      expect(lastFree, 5);
+      expect(lastPremium, 10);
     });
 
     test('G2 阶梯表逐位一致（12 个 level × 2 档）', () {
@@ -49,7 +54,7 @@ void main() {
           reason: 'level ${levels[i]} free');
         expect(
           wishSlotQuotaFor(focusLevel: levels[i], isPremium: true),
-          freeExpected[i] * 2,
+          premiumExpected[i],
           reason: 'level ${levels[i]} premium');
       }
     });
@@ -117,6 +122,8 @@ void main() {
         expect(body.contains('featureQuotaFor'), isFalse);
         expect(body.contains('quotaAllowsAdd('), isFalse);
       }
+      // 2026-11-30 晚口径：付费倍数已弃用，实现体不得再乘 PremiumMultiplier。
+      expect(quotaBody.contains('PremiumMultiplier'), isFalse);
     });
 
     test('G8 业务文件不得直呼 wishSlot 的天花板判定', () {
@@ -158,17 +165,58 @@ void main() {
       }
     });
 
-    test('G10 天花板与节点数同源（10 == 1 + 9）', () {
-      expect(kWishSlotMaxFree, 1 + kFocusLevelTitleLevels.length);
-      expect(kWishSlotMaxPremium, kWishSlotMaxFree * 2);
-      expect(kWishSlotMaxFree, 10);
-      expect(kWishSlotMaxPremium, 20);
+    test('G10 天花板口径（玄参 2026-11-30 拍板：普通 5 / 付费 10）', () {
+      // 旧口径「天花板 = 节点数派生值 / 倍数关系」已随 5/10 + 同速口径解耦：
+      // free Lv15 起恒 5；premium 与免费同速逐级 +1，Lv40 才封顶 10。
+      expect(kWishSlotMaxFree, 5);
+      expect(kWishSlotMaxPremium, 10);
+      // 钳制行为：Lv20+ free 恒 5；premium Lv20=6、Lv40=10（此前为 10/10）。
+      expect(wishSlotQuotaFor(focusLevel: 20, isPremium: false), 5);
+      expect(wishSlotQuotaFor(focusLevel: 40, isPremium: false), 5);
+      expect(wishSlotQuotaFor(focusLevel: 20, isPremium: true), 6);
+      expect(wishSlotQuotaFor(focusLevel: 40, isPremium: true), 10);
     });
 
     test('totalStats() 不在许愿领域服务内调用（一次构建 ≤ 1）', () {
       final String src =
           _read('lib/domain/services/wish_orchestration_service.dart');
       expect('totalStats()'.allMatches(src).length, 0);
+    });
+  });
+
+  group('G11 付费逐级 +1 口径（玄参 2026-11-30 晚拍板，防 ×2 回退）', () {
+    test('付费与免费同速逐级 +1；Lv20~40 每节点 +1，Lv40 封顶 10', () {
+      // 锚点独立写死（不复用实现、不复用 freeExpected），逐位即新付费表：
+      // 0/1/5/10/15/20/25/30/35/40 → 1/2/3/4/5/6/7/8/9/10。
+      const List<int> anchorLevels = <int>[0, 1, 5, 10, 15, 20, 25, 30, 35, 40];
+      const List<int> anchorExpected = <int>[1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      for (int i = 0; i < anchorLevels.length; i++) {
+        expect(
+          wishSlotQuotaFor(focusLevel: anchorLevels[i], isPremium: true),
+          anchorExpected[i],
+          reason: 'premium Lv.${anchorLevels[i]} 应 = ${anchorExpected[i]}');
+      }
+      // 每跨一个节点恰好 +1（若改回 ×2，Lv1 会跳到 4，此处立刻红）。
+      for (int i = 1; i < anchorLevels.length; i++) {
+        final int prev =
+            wishSlotQuotaFor(focusLevel: anchorLevels[i - 1], isPremium: true);
+        final int cur =
+            wishSlotQuotaFor(focusLevel: anchorLevels[i], isPremium: true);
+        expect(cur - prev, 1,
+            reason: 'Lv.${anchorLevels[i - 1]}→Lv.${anchorLevels[i]} 应逐级 +1');
+      }
+      // Lv20~40 五节点：6→7→8→9→10（剩余 5 颗顺延，不再提前到顶）。
+      for (int i = 5; i < anchorLevels.length; i++) {
+        expect(
+          wishSlotQuotaFor(focusLevel: anchorLevels[i], isPremium: true),
+          i + 1,
+          reason: 'Lv.${anchorLevels[i]} 剩余额度顺延应 = ${i + 1}');
+      }
+      // 免费档零变化：Lv15 起封顶 5；付费在 Lv15 同为 5，之后继续涨。
+      expect(wishSlotQuotaFor(focusLevel: 15, isPremium: false), 5);
+      expect(wishSlotQuotaFor(focusLevel: 15, isPremium: true), 5);
+      expect(wishSlotQuotaFor(focusLevel: 40, isPremium: false), 5);
+      expect(wishSlotQuotaFor(focusLevel: 40, isPremium: true), 10);
     });
   });
 }

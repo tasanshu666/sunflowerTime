@@ -2874,6 +2874,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shared_species_rafflesia => '大王花';
 
   @override
+  String get shared_species_flame_flower => '火焰花';
+
+  @override
+  String get shared_species_golden_lotus => '地涌金莲';
+
+  @override
+  String get shared_species_cactus => '仙人掌';
+
+  @override
+  String get shared_species_anemone_grass => '海葵草';
+
+  @override
   String get shared_weekday_mon => '周一';
 
   @override
@@ -3315,6 +3327,34 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get species_lore_rafflesia_story =>
       '大王花是世界上最大的花之一，一朵就能铺满小桌面。它没有叶子，也不自己晒太阳，而是住在藤蔓里，借藤蔓送来的养分长大。开花时它会散出特别的气味，引来小苍蝇帮它传粉；花期很短，能遇见它盛开可要好好看看哦。';
+
+  @override
+  String get species_lore_flame_flower_intro => '火焰般的花瓣';
+
+  @override
+  String get species_lore_flame_flower_story =>
+      '火焰花的种子小小的，像一粒藏着火苗的芝麻。它最喜欢暖暖的阳光，太阳去哪儿，它就朝哪儿慢慢长。等花瓣张开，红红橙橙像一小簇安静的火苗——摸上去却是软软的哦。';
+
+  @override
+  String get species_lore_golden_lotus_intro => '金色苞片层层叠叠像小莲花';
+
+  @override
+  String get species_lore_golden_lotus_story =>
+      '地涌金莲的种子睡在泥土里，喝饱水就慢慢探出嫩芽。它的金黄色苞片一层叠着一层，像一座小莲花宝座。风一吹它就轻轻摇晃，好像在跟小朋友点头打招呼。';
+
+  @override
+  String get species_lore_cactus_intro => '沙漠里把水存在身体里';
+
+  @override
+  String get species_lore_cactus_story =>
+      '仙人掌住在又干又热的沙漠里，那里很少下雨。它把喝到的小水珠悄悄存进胖胖的身体里，慢慢用上好多天。身上的小刺不是坏脾气，是帮它省水、保护自己的「小铠甲」哦。';
+
+  @override
+  String get species_lore_anemone_grass_intro => '水中摇曳像海葵的触手';
+
+  @override
+  String get species_lore_anemone_grass_story =>
+      '海葵草住在清清的水里，细细的叶子随着水波轻轻摇呀摇，像海葵伸出的小触手。小鱼游过来，它就晃一晃，好像在水里跳舞。它的种子泡在水里发芽，和别的小植物很不一样呢。';
 
   @override
   String get species_lore_fallback_intro => '花园里的小植物';

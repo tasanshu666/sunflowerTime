@@ -2958,6 +2958,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shared_species_rafflesia => 'Rafflesia';
 
   @override
+  String get shared_species_flame_flower => 'Flame Flower';
+
+  @override
+  String get shared_species_golden_lotus => 'Golden Lotus';
+
+  @override
+  String get shared_species_cactus => 'Cactus';
+
+  @override
+  String get shared_species_anemone_grass => 'Anemone Grass';
+
+  @override
   String get shared_weekday_mon => 'Mon';
 
   @override
@@ -3413,6 +3425,35 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get species_lore_rafflesia_story =>
       'Rafflesia blooms are among the biggest flowers in the world — one can cover a small table. It has no leaves and makes no food from sunlight; instead it lives inside a vine and takes nutrients from its host. When it opens, it gives off a strong smell that invites tiny flies to help it pollinate, and the bloom lasts only a short while.';
+
+  @override
+  String get species_lore_flame_flower_intro => 'Petals like little flames';
+
+  @override
+  String get species_lore_flame_flower_story =>
+      'A flame flower seed is tiny, but it holds a warm spark inside. It loves sunshine and turns to follow the sun all day. When it opens, its red and orange petals look like small flames — yet they feel soft to touch.';
+
+  @override
+  String get species_lore_golden_lotus_intro =>
+      'Golden bracts stacked like a lotus';
+
+  @override
+  String get species_lore_golden_lotus_story =>
+      'A golden lotus seed rests quietly in the soil. After rain, its golden bracts unfold layer by layer, like a little lotus throne. In the breeze it nods at you, as if saying hello.';
+
+  @override
+  String get species_lore_cactus_intro => 'Storing water in its stem';
+
+  @override
+  String get species_lore_cactus_story =>
+      'A cactus lives in a dry, sunny desert where rain is rare. It saves every drop of water inside its plump stem. The tiny spines are its armor, helping it keep that water for many days.';
+
+  @override
+  String get species_lore_anemone_grass_intro => 'Swaying like a sea anemone';
+
+  @override
+  String get species_lore_anemone_grass_story =>
+      'Anemone grass grows in clear, gentle water. Its thin leaves sway with the ripples like a sea anemone\'s tentacles. When a little fish swims by, it waves back.';
 
   @override
   String get species_lore_fallback_intro => 'A little garden plant';

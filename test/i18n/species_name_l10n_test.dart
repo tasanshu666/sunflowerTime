@@ -50,6 +50,10 @@ const Map<String, String> _zhExpected = <String, String>{
   'species_lotus': '荷花', // 2026-11-08（精英档）
   'species_blueberry': '蓝莓', // 2026-11-08（普通档）
   'species_rafflesia': '大王花', // 2026-11-20（精英档）
+  'species_flame_flower': '火焰花', // 2026-11-30（普通档）
+  'species_golden_lotus': '地涌金莲', // 2026-11-30（精英档）
+  'species_cactus': '仙人掌', // 2026-11-30（普通档）
+  'species_anemone_grass': '海葵草', // 2026-11-30（精英档）
 };
 
 const Map<String, String> _enExpected = <String, String>{
@@ -64,6 +68,10 @@ const Map<String, String> _enExpected = <String, String>{
   'species_lotus': 'Lotus', // 2026-11-08（精英档）
   'species_blueberry': 'Blueberry', // 2026-11-08（普通档）
   'species_rafflesia': 'Rafflesia', // 2026-11-20（精英档）
+  'species_flame_flower': 'Flame Flower', // 2026-11-30（普通档）
+  'species_golden_lotus': 'Golden Lotus', // 2026-11-30（精英档）
+  'species_cactus': 'Cactus', // 2026-11-30（普通档）
+  'species_anemone_grass': 'Anemone Grass', // 2026-11-30（精英档）
 };
 
 final RegExp _cjk = RegExp(r'[\u4e00-\u9fff\u3400-\u4dbf]');
@@ -115,8 +123,9 @@ void main() {
   // ─────────────────────── ① zh 逐字节等价 ───────────────────────
   group('① speciesNameOrNull · zh 逐字节等价', () {
     test('全部已知物种命中既有中文名', () {
-      expect(kKnownSpeciesIds.length, 11,
-          reason: '2026-11-20 起为 11 种（+葡萄+玫瑰+荷花+蓝莓+大王花）');
+      expect(kKnownSpeciesIds.length, 15,
+          reason: '2026-11-30 起为 15 种（+葡萄+玫瑰+荷花+蓝莓+大王花+火焰花'
+              '+地涌金莲+仙人掌+海葵草）');
       for (final String id in kKnownSpeciesIds) {
         expect(_zhExpected.containsKey(id), isTrue, reason: '缺期望值：$id');
         expect(

@@ -9,7 +9,9 @@
 ///
 /// 本文件把文案整体搬到 ARB（`species_lore_{id}_intro/_story` +
 /// `species_lore_fallback_intro/_story`，F153 起 8 物种共 18 条；2026-11-08 增
-/// 荷花 / 蓝莓 → 10 物种共 22 条；2026-11-20 增大王花 → 11 物种共 24 条），并按 id 取用
+/// 荷花 / 蓝莓 → 10 物种共 22 条；2026-11-20 增大王花 → 11 物种共 24 条；
+/// 2026-11-30 增火焰花 → 12 物种共 26 条；同日增地涌金莲 / 仙人掌 / 海葵草
+/// → 15 物种共 32 条），并按 id 取用
 /// —— 与 `title_l10n.dart::focusLevelTitleRowL10n` **同构**：
 ///  · **zh 逐字节不变**：18 条 ARB zh 值与迁移前 `kSpeciesLore` /
 ///    `kFallbackSpeciesLore` 完全一致（新物种锚点随批追加；守卫见
@@ -85,6 +87,22 @@ SpeciesLore speciesLoreL10n(String speciesId, AppLocalizations t) {
       return SpeciesLore(
           intro: t.species_lore_rafflesia_intro,
           story: t.species_lore_rafflesia_story);
+    case 'species_flame_flower':
+      return SpeciesLore(
+          intro: t.species_lore_flame_flower_intro,
+          story: t.species_lore_flame_flower_story);
+    case 'species_golden_lotus':
+      return SpeciesLore(
+          intro: t.species_lore_golden_lotus_intro,
+          story: t.species_lore_golden_lotus_story);
+    case 'species_cactus':
+      return SpeciesLore(
+          intro: t.species_lore_cactus_intro,
+          story: t.species_lore_cactus_story);
+    case 'species_anemone_grass':
+      return SpeciesLore(
+          intro: t.species_lore_anemone_grass_intro,
+          story: t.species_lore_anemone_grass_story);
     default:
       return SpeciesLore(
           intro: t.species_lore_fallback_intro,

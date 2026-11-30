@@ -12,10 +12,11 @@
 /// UI 经 `core/i18n/species_lore_l10n.dart::speciesLoreL10n` 取用。
 ///
 /// ## 本文件锁四条
-///  ① **zh 逐字节不变**：11 物种 × 2（intro/story）+ 2 条兜底 = 24 条 ARB zh 值
+///  ① **zh 逐字节不变**：15 物种 × 2（intro/story）+ 2 条兜底 = 32 条 ARB zh 值
 ///     与迁移前 `kSpeciesLore` / `kFallbackSpeciesLore` 宪法原文完全一致（F151
-///     增葡萄、F153 增玫瑰、2026-11-08 增荷花 / 蓝莓时按当时 ARB 原文追加锚点）；
-///  ② **en 无 CJK**：14 条英文全部非空且不含任何汉字（英文模式不再显中文）；
+///     增葡萄、F153 增玫瑰、2026-11-08 增荷花 / 蓝莓、2026-11-30 增火焰花 /
+///     地涌金莲 / 仙人掌 / 海葵草时按当时 ARB 原文追加锚点）；
+///  ② **en 无 CJK**：32 条英文全部非空且不含任何汉字（英文模式不再显中文）；
 ///  ③ **未知 id 回退**：已删物种（star_flower / rainbow_fern）与自造 id →
 ///     fallback 文案，不抛异常；
 ///  ④ **源码守卫**：`garden_page.dart` 不得再 import `species_lore.dart` /
@@ -77,6 +78,22 @@ const Map<String, List<String>> _constitutionZh = <String, List<String>>{
     '比小桌子还大的花',
     '大王花是世界上最大的花之一，一朵就能铺满小桌面。它没有叶子，也不自己晒太阳，而是住在藤蔓里，借藤蔓送来的养分长大。开花时它会散出特别的气味，引来小苍蝇帮它传粉；花期很短，能遇见它盛开可要好好看看哦。',
   ],
+  'species_flame_flower': <String>[
+    '火焰般的花瓣',
+    '火焰花的种子小小的，像一粒藏着火苗的芝麻。它最喜欢暖暖的阳光，太阳去哪儿，它就朝哪儿慢慢长。等花瓣张开，红红橙橙像一小簇安静的火苗——摸上去却是软软的哦。',
+  ],
+  'species_golden_lotus': <String>[
+    '金色苞片层层叠叠像小莲花',
+    '地涌金莲的种子睡在泥土里，喝饱水就慢慢探出嫩芽。它的金黄色苞片一层叠着一层，像一座小莲花宝座。风一吹它就轻轻摇晃，好像在跟小朋友点头打招呼。',
+  ],
+  'species_cactus': <String>[
+    '沙漠里把水存在身体里',
+    '仙人掌住在又干又热的沙漠里，那里很少下雨。它把喝到的小水珠悄悄存进胖胖的身体里，慢慢用上好多天。身上的小刺不是坏脾气，是帮它省水、保护自己的「小铠甲」哦。',
+  ],
+  'species_anemone_grass': <String>[
+    '水中摇曳像海葵的触手',
+    '海葵草住在清清的水里，细细的叶子随着水波轻轻摇呀摇，像海葵伸出的小触手。小鱼游过来，它就晃一晃，好像在水里跳舞。它的种子泡在水里发芽，和别的小植物很不一样呢。',
+  ],
   '__fallback__': <String>[
     '花园里的小植物',
     '每种植物都有自己的小故事，等着你去发现哦。',
@@ -91,7 +108,7 @@ void main() {
   final AppLocalizations en = AppLocalizationsEn();
 
   group('① zh 逐字节不变（零回归）', () {
-    test('11 物种 × 2 + 兜底 2 = 24 条 zh 值与宪法原文逐字节一致', () {
+    test('15 物种 × 2 + 兜底 2 = 32 条 zh 值与宪法原文逐字节一致', () {
       for (final MapEntry<String, List<String>> entry
           in _constitutionZh.entries) {
         final SpeciesLore lore = entry.key == '__fallback__'
@@ -106,7 +123,7 @@ void main() {
   });
 
   group('② en 译文：非空 + 无 CJK', () {
-    test('24 条 en 全部不含汉字且非空（英文模式不再显中文）', () {
+    test('32 条 en 全部不含汉字且非空（英文模式不再显中文）', () {
       for (final String id in _constitutionZh.keys) {
         final SpeciesLore lore = speciesLoreL10n(
             id == '__fallback__' ? 'no_such_species' : id, en);
@@ -119,7 +136,7 @@ void main() {
       }
     });
 
-    test('11 条 en intro 简短（≤ 8 词，儿童友好口径）', () {
+    test('15 条 en intro 简短（≤ 8 词，儿童友好口径）', () {
       const List<String> ids = <String>[
         'species_sunflower',
         'species_tomato',
@@ -132,6 +149,10 @@ void main() {
         'species_lotus',
         'species_blueberry',
         'species_rafflesia',
+        'species_flame_flower',
+        'species_golden_lotus',
+        'species_cactus',
+        'species_anemone_grass',
       ];
       for (final String id in ids) {
         final String intro = speciesLoreL10n(id, en).intro;

@@ -21,12 +21,12 @@
 /// `assets/_originals/png_webp_batch_2026_11/`，不进包）。画布尺寸口径不变
 /// （向日葵 1200×2000 legacy / 其余 1440×2000 归一化），见 `garden_pot.dart`。
 /// 其中：
-/// - `{speciesId}` = `PlantSpecies.id`（现为 `species_sunflower` 等 11 种，见 `plant_seed.dart`）
+/// - `{speciesId}` = `PlantSpecies.id`（现为 `species_sunflower` 等 15 种，见 `plant_seed.dart`）
 /// - `{dir}` = 物种子目录 = `{speciesId}` 去掉 `species_` 前缀（如 `species_sunflower` → `sunflower`）
 /// - `{stage}` = `seed` / `sprout` / `adult`
 /// - `{status}` = `growing` / `bloomed` / `wilting` / `dead`
 ///
-/// ## 物种中文名 ↔ 子目录对照（2026-10-08 建立，2026-11-20 增至 11 种；与 `docs/美术资源清单_花园植物.md` §0.8 同步）
+/// ## 物种中文名 ↔ 子目录对照（2026-10-08 建立，2026-11-30 增至 15 种；与 `docs/美术资源清单_花园植物.md` §0.8 同步）
 ///
 /// | 中文名 | speciesId | 子目录 |
 /// |---|---|---|
@@ -41,12 +41,21 @@
 /// | 荷花 | `species_lotus` | `lotus/`（2026-11-08，精英档） |
 /// | 蓝莓 | `species_blueberry` | `blueberry/`（2026-11-08，普通档） |
 /// | 大王花 | `species_rafflesia` | `rafflesia/`（2026-11-20，精英档） |
+/// | 火焰花 | `species_flame_flower` | `flame_flower/`（2026-11-30，普通档） |
+/// | 地涌金莲 | `species_golden_lotus` | `golden_lotus/`（2026-11-30，精英档） |
+/// | 仙人掌 | `species_cactus` | `cactus/`（2026-11-30，普通档） |
+/// | 海葵草 | `species_anemone_grass` | `anemone_grass/`（2026-11-30，精英档，种子期水培） |
 ///
 /// 说明：④/⑤ 的「通用级」（`shared_*`）供**跨物种共用的阶段图**使用 —— 种子期各物种
 /// 形态相近，**全物种只出 3 张通用图**即可覆盖所有物种的种子期：
 /// `shared/shared_seed.webp`（健康）/ `shared/shared_seed_wilting.webp`（枯萎）/ `shared/shared_seed_dead.webp`（死亡），
 /// 无需任何 `species_*_seed*.webp`（见宪法 C20：种子阶段一律通用、禁止物种专属种子图）。
 /// 物种级（①–③）仅用于幼苗 / 成株 / 开花，一旦存在优先命中、通用级仅兜底。
+///
+/// **种子阶段的水培特例（2026-11-30 玄参拍板 A 方案）**：水培物种的种子期改走
+/// `shared/hydro_seed_{status}.webp` → `shared/hydro_seed.webp` 两张候选，**仍全部是
+/// shared 级 3 张图**，没有引入任何物种专属种子图，宪法 C20 依旧成立；非水培物种
+/// 候选链完全不变。白名单见 [_kAquaticSpeciesIds]。
 ///
 /// 例：`assets/plants/sunflower/species_sunflower_adult_bloomed.webp`
 /// 只要目录和文件名对上就会自动生效，新增植物/阶段都不需要改本文件。
@@ -68,6 +77,16 @@ import 'package:sunflower_time/domain/entities/enums.dart';
 import 'package:sunflower_time/domain/entities/plant.dart';
 import 'package:sunflower_time/domain/entities/plant_species.dart';
 
+/// 种子阶段走水培盆的物种白名单。
+///
+/// 玄参 2026-11-30 拍板 A 方案：只有这几个物种（荷花 / 海葵草）的种子期改走
+/// shared 级水培图，其余物种（含火焰花 / 地涌金莲 / 仙人掌）保持通用土培种子图，
+/// C20「种子图全物种共用」不变。
+const Set<String> _kAquaticSpeciesIds = <String>{
+  'species_lotus',
+  'species_anemone_grass',
+};
+
 /// 美术资源命名契约（**公开、纯函数、可单测**）。
 ///
 /// 这是美术与代码之间**唯一的接口**：美术按 [forPlant] 生成的路径命名丢图，
@@ -79,40 +98,54 @@ class PlantArtCandidates {
   /// 纯静态命名空间，禁止实例化。
   PlantArtCandidates._();
 
-  /// 候选路径（顺序即回退优先级，共 5 条；**物种级恒在通用级之前**）：
+  /// 候选路径（顺序即回退优先级，默认 5 条；**物种级恒在通用级之前**）：
   /// 物种级在 `assets/plants/{dir}/`（dir = speciesId 去 `species_` 前缀），
   /// 通用级在 `assets/plants/shared/`：
   /// `{物种}_{阶段}_{状态}` → `{物种}_{阶段}` → `{物种}`
   /// → `shared_{阶段}_{状态}` → `shared_{阶段}`，全不中则走自绘占位。
+  ///
+  /// [aquatic] 为 true 且处于种子阶段时，在两条通用土培候选**之前**插入水培候选
+  /// `shared/hydro_seed_{status}.webp` → `shared/hydro_seed.webp`（共 7 条）。
+  /// 默认 false，既有调用方与测试的行为零变化。
   static List<String> forPlant({
     required String speciesId,
     required String stage,
     required String status,
+    bool aquatic = false,
   }) {
     // 目录名 = speciesId 去掉 `species_` 前缀（2026-10-08 目录重组，见类顶文档）。
     final String dir = speciesId.startsWith('species_')
         ? speciesId.substring('species_'.length)
         : speciesId;
-    return <String>[
+    final List<String> candidates = <String>[
       'assets/plants/$dir/${speciesId}_${stage}_$status.webp',
       'assets/plants/$dir/${speciesId}_$stage.webp',
       'assets/plants/$dir/$speciesId.webp',
-      'assets/plants/shared/shared_${stage}_$status.webp',
-      'assets/plants/shared/shared_$stage.webp',
     ];
+    if (aquatic && stage == 'seed') {
+      candidates
+        ..add('assets/plants/shared/hydro_seed_$status.webp')
+        ..add('assets/plants/shared/hydro_seed.webp');
+    }
+    return candidates
+      ..add('assets/plants/shared/shared_${stage}_$status.webp')
+      ..add('assets/plants/shared/shared_$stage.webp');
   }
 
   /// 在 [assets]（资产清单里的全部资源路径）中按优先级找命中项；无命中返回 null。
+  /// [aquatic] 透传给 [forPlant]（水培白名单的种子阶段候选，默认 false）。
   static String? resolve(
     Set<String> assets, {
     required String speciesId,
     required String stage,
     required String status,
+    bool aquatic = false,
   }) {
     for (final String path in forPlant(
       speciesId: speciesId,
       stage: stage,
       status: status,
+      aquatic: aquatic,
     )) {
       if (assets.contains(path)) return path;
     }
@@ -161,6 +194,7 @@ class _PlantArtAssets {
       speciesId: species.id,
       stage: stage,
       status: status,
+      aquatic: _kAquaticSpeciesIds.contains(species.id),
     );
   }
 

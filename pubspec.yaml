@@ -109,6 +109,13 @@ flutter:
     - assets/plants/blueberry/
     # 2026-11-20 大王花（玄参交付，精英档；静态图 1440×2000 已归一化，7 张）。
     - assets/plants/rafflesia/
+    # 2026-11-30 火焰花（玄参交付，普通档；静态图 1440×2000 已归一化，7 张）。
+    - assets/plants/flame_flower/
+    # 2026-11-30 新物种（玄参交付，静态图 1440×2000 已归一化，各 7 张）：
+    # 地涌金莲（精英）/ 仙人掌（普通）/ 海葵草（精英，种子期走 shared 水培图）。
+    - assets/plants/golden_lotus/
+    - assets/plants/cactus/
+    - assets/plants/anemone_grass/
     - assets/plants/shared/
     # 花盆美术资源（2026-09-23）：通用空花盆 pot.png，缺失时回退内置 CustomPaint 自绘。
     - assets/pots/
@@ -208,6 +215,20 @@ flutter:
     - assets/fx/grow/rafflesia/seed_to_sprout/
     - assets/fx/grow/rafflesia/sprout_to_adult/
     - assets/fx/grow/rafflesia/adult_to_bloomed/
+    # 2026-11-30 火焰花（普通档）：3 段 × 27 帧 WebP（q95，原 PNG 已移出包体）。
+    - assets/fx/grow/flame_flower/seed_to_sprout/
+    - assets/fx/grow/flame_flower/sprout_to_adult/
+    - assets/fx/grow/flame_flower/adult_to_bloomed/
+    # 2026-11-30 新物种（地涌金莲 / 仙人掌 / 海葵草）：各 3 段 × 27 帧 WebP（q95）。
+    - assets/fx/grow/golden_lotus/seed_to_sprout/
+    - assets/fx/grow/golden_lotus/sprout_to_adult/
+    - assets/fx/grow/golden_lotus/adult_to_bloomed/
+    - assets/fx/grow/cactus/seed_to_sprout/
+    - assets/fx/grow/cactus/sprout_to_adult/
+    - assets/fx/grow/cactus/adult_to_bloomed/
+    - assets/fx/grow/anemone_grass/seed_to_sprout/
+    - assets/fx/grow/anemone_grass/sprout_to_adult/
+    - assets/fx/grow/anemone_grass/adult_to_bloomed/
     - assets/fx/care/water/
     - assets/fx/care/fertilize/
     # 除草 / 除虫效果帧（2026-10-03 玄参交付，各 27 帧）：点干扰物播放，禁止归一化。

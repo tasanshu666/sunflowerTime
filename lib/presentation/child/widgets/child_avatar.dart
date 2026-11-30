@@ -226,6 +226,7 @@ Future<String?> showChildAvatarPickerDialog(
                 // **可滚动**。最窄 320×568 / 默认 800×600 视口下 12 项放不进卡片，
                 // 硬撑会 RenderFlex 溢出（实测 14px）；用 Flexible + 单子滚动让卡片
                 // 按可用高度收缩、网格内滚，既不裁掉任何物种，也保住 3 列对称。
+                // 2026-11-30（物种 11 → 12，头像选项 12 → 13 = 3+3+3+3+1）沿用同一布局。
                 Flexible(
                   child: SingleChildScrollView(
                     child: Column(

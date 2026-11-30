@@ -108,7 +108,7 @@ void main() {
 
     expect(find.text('选择头像'), findsOneWidget);
     expect(find.text('阳光'), findsOneWidget);
-    // 物种种子 11 种全部出现在面板（以代表性物种钉死）。
+    // 物种种子 15 种全部出现在面板（以代表性物种钉死）。
     expect(find.text('向日葵'), findsOneWidget);
     expect(find.text('月光兰'), findsOneWidget);
     expect(find.text('葡萄'), findsOneWidget);
@@ -116,8 +116,12 @@ void main() {
     expect(find.text('荷花'), findsOneWidget);
     expect(find.text('蓝莓'), findsOneWidget);
     expect(find.text('大王花'), findsOneWidget);
-    // 未种植 → 全部 11 个物种加锁；阳光选项恒可选（当前选中打勾）。
-    expect(sheetLockCount(tester), 11);
+    expect(find.text('火焰花'), findsOneWidget);
+    expect(find.text('地涌金莲'), findsOneWidget);
+    expect(find.text('仙人掌'), findsOneWidget);
+    expect(find.text('海葵草'), findsOneWidget);
+    // 未种植 → 全部 15 个物种加锁；阳光选项恒可选（当前选中打勾）。
+    expect(sheetLockCount(tester), 15);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey<String>('child_avatar_dialog')),
@@ -174,8 +178,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('child_avatar_tap')));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-    // 已种 1 种 → 锁数 = 10 - 1 = 9（番茄解锁）。
-    expect(sheetLockCount(tester), 10, reason: '番茄已种植，必须解锁可选');
+    // 已种 1 种 → 锁数 = 15 - 1 = 14（番茄解锁）。
+    expect(sheetLockCount(tester), 14, reason: '番茄已种植，必须解锁可选');
 
     await tester
         .tap(find.byKey(const ValueKey<String>('avatar_option_species_tomato')));
@@ -214,8 +218,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('child_avatar_tap')));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-    // B 视角：番茄也没种过 → 全部 11 种加锁（各用各的，不蹭 A 的已种记录）。
-    expect(sheetLockCount(tester), 11,
+    // B 视角：番茄也没种过 → 全部 15 种加锁（各用各的，不蹭 A 的已种记录）。
+    expect(sheetLockCount(tester), 15,
         reason: '切孩子后已种集合跟孩子走：B 未种过 → 全加锁');
 
     // 收面板（点遮罩关闭）→ B 头像保持默认阳光。
@@ -238,7 +242,7 @@ void main() {
     );
   });
 
-  /// 弹层全部选项的 ValueKey（阳光 + 11 物种 = 12 条）。
+  /// 弹层全部选项的 ValueKey（阳光 + 15 物种 = 16 条）。
   List<String> optionKeys() => <String>[
         'avatar_option_$kChildAvatarSun',
         'avatar_option_$kStarterSpeciesId',
@@ -252,6 +256,10 @@ void main() {
         'avatar_option_species_lotus',
         'avatar_option_species_blueberry',
         'avatar_option_species_rafflesia',
+        'avatar_option_species_flame_flower',
+        'avatar_option_species_golden_lotus',
+        'avatar_option_species_cactus',
+        'avatar_option_species_anemone_grass',
       ];
 
   /// C91 二轮（玄参 iOS 模拟器反馈：网格不对称）：**固定每行恰 3 个**的对称
@@ -261,7 +269,10 @@ void main() {
   /// F153（2026-10-26）：物种 7→8（+玫瑰）→ 头像选项 8→9 项 = 3+3+3。
   /// 2026-11-08：物种 8→10（+荷花+蓝莓）→ 头像选项 9→11 项 = 3+3+3+2。
   /// 2026-11-20：物种 10→11（+大王花）→ 头像选项 11→12 项 = 3+3+3+3。
-  testWidgets('⑤ 网格对称：320 宽手机下每行恰 3 个、尾行（第 12 项所在行）水平居中',
+  /// 2026-11-30：物种 11→12（+火焰花）→ 头像选项 12→13 项 = 3+3+3+3+1。
+  /// 2026-11-30 同日：物种 12→15（+地涌金莲+仙人掌+海葵草）→ 头像选项 13→16 项
+  /// = 3+3+3+3+3+1（仍是每行 3 个、尾行 1 个居中）。
+  testWidgets('⑤ 网格对称：320 宽手机下每行恰 3 个、尾行（第 16 项所在行）水平居中',
       (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1.0;
@@ -272,12 +283,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('child_avatar_tap')));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-    // 12 个选项（阳光默认 + 11 物种）全部渲染。
+    // 16 个选项（阳光默认 + 15 物种）全部渲染。
     final List<Offset> centers = <Offset>[
       for (final String k in optionKeys())
         tester.getCenter(find.byKey(ValueKey<String>(k))),
     ];
-    expect(centers, hasLength(12));
+    expect(centers, hasLength(16));
 
     // 按 y 坐标分行（同行 y 差 < 1px）。
     final List<List<Offset>> rows = <List<Offset>>[];
@@ -295,8 +306,8 @@ void main() {
     }
     expect(
       rows.map((List<Offset> r) => r.length).toList(),
-      <int>[3, 3, 3, 3],
-      reason: '12 个条目必须固定 3+3+3+3 四行（窄屏手机不再折成 2 列，平板不漂移）',
+      <int>[3, 3, 3, 3, 3, 1],
+      reason: '16 个条目必须固定 3+3+3+3+3+1 六行（窄屏手机不再折成 2 列，平板不漂移）',
     );
 
     // 每行（含不满一行的尾行）都必须水平居中于弹窗。
@@ -318,9 +329,9 @@ void main() {
     }
   });
 
-  /// 平板（800×600 测试默认视口）下行结构与手机**完全一致**（3+3+3+3、尾行居中、
+  /// 平板（800×600 测试默认视口）下行结构与手机**完全一致**（3+3+3+3+3+1、尾行居中、
   /// 条目尺寸 / 间距统一）—— 钉死「平板与手机一致美观」。
-  testWidgets('⑥ 平板视口：行结构与手机一致（3+3+3+3），条目尺寸统一', (tester) async {
+  testWidgets('⑥ 平板视口：行结构与手机一致（3+3+3+3+3+1），条目尺寸统一', (tester) async {
     await pumpPage(tester);
     await tester.tap(find.byKey(const ValueKey<String>('child_avatar_tap')));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
@@ -344,8 +355,8 @@ void main() {
     }
     expect(
       rows.map((List<Offset> r) => r.length).toList(),
-      <int>[3, 3, 3, 3],
-      reason: '平板视口同样固定 3+3+3+3（行结构不随屏宽漂移）',
+      <int>[3, 3, 3, 3, 3, 1],
+      reason: '平板视口同样固定 3+3+3+3+3+1（行结构不随屏宽漂移）',
     );
 
     // 两视口下条目尺寸完全一致（窄屏 72pt 格 → 平板同款）。

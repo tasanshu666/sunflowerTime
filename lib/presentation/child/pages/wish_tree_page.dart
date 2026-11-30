@@ -49,6 +49,7 @@ import 'package:sunflower_time/presentation/child/widgets/wish_card_detail.dart'
 import 'package:sunflower_time/presentation/child/widgets/wish_collection_box.dart';
 import 'package:sunflower_time/presentation/child/widgets/wish_compose_dialog.dart';
 import 'package:sunflower_time/presentation/child/widgets/wish_pool_tile.dart';
+import 'package:sunflower_time/presentation/child/widgets/wish_shelf.dart';
 import 'package:sunflower_time/presentation/child/widgets/wish_task_card.dart';
 import 'package:sunflower_time/presentation/child/widgets/wish_tree_scene.dart';
 import 'package:sunflower_time/shared/responsive.dart';
@@ -126,12 +127,13 @@ final wishTasksFamilyProvider =
 ///
 /// 详情页据此派生「等家长确认」胶囊与「已完成」态；纯函数判据仍唯一落在
 /// [wishTaskStageOf]。打卡落库后页面自增 economyRevision ⇒ 本 provider 重算。
-final wishTaskCheckInsFamilyProvider =
-    FutureProvider.autoDispose.family<List<CheckIn>, String>((ref, wishId) async {
+final wishTaskCheckInsFamilyProvider = FutureProvider.autoDispose
+    .family<List<CheckIn>, String>((ref, wishId) async {
   ref.watch(childProfileRevisionProvider);
   ref.watch(economyRevisionProvider);
   try {
-    final List<Task> tasks = await ref.read(wishTasksFamilyProvider(wishId).future);
+    final List<Task> tasks =
+        await ref.read(wishTasksFamilyProvider(wishId).future);
     if (tasks.isEmpty) return <CheckIn>[];
     return await ref.read(wishTaskRepositoryProvider).checkInsOfTaskIds(
           taskIds: tasks.map((Task task) => task.id).toList(),
@@ -181,9 +183,10 @@ final wishAnniversaryProvider =
       ...await service.boxedWishes(),
       ...await service.poolWishes(),
     ];
-    final List<Wish> hits =
-        all.where((Wish w) => isAnniversaryMatch(w, now)).toList()
-          ..sort((Wish a, Wish b) => b.createdAt.compareTo(a.createdAt));
+    final List<Wish> hits = all
+        .where((Wish w) => isAnniversaryMatch(w, now))
+        .toList()
+      ..sort((Wish a, Wish b) => b.createdAt.compareTo(a.createdAt));
     if (hits.isEmpty) return const AnniversaryResult();
     return AnniversaryResult(
       wish: hits.first,
@@ -196,6 +199,24 @@ final wishAnniversaryProvider =
 
 /// 页内分段枚举（不是 tab）。
 enum _WishSection { tree, box, pool }
+
+/// 收藏箱 / 愿望池展示架弹窗的内容模式（玄参 2026-12-01：卡片列表 → 展示架）。
+///
+/// 不改变任何 provider / 排序：箱仍读 `wishBoxedProvider`、池仍读 `wishPoolProvider`，
+/// 本枚举只决定蛋的三态选图、🎗/🌟/🤝 徽标与「取回」入口是否出现。
+enum WishShelfMode { box, pool }
+
+/// 展示架弹窗为标题行 + 顶部灰字说明 + 上下 padding 预留的高度下界。
+///
+/// 取 60（实际 chrome 约 100~120）是**有意为之的下界**：架子高度 =
+/// `gardenHelpDialogMaxHeight − 60`，30 条愿望时内容必超屏高七成上限 ⇒
+/// 弹窗高度精确钉在 607.68（844 视口），溢出只发生在架子内部滚动区。
+const double kWishShelfDialogChromeReserve = 60;
+
+/// 调试「演示满架愿望」按钮灌入箱 / 池弹窗的演示蛋条数（玄参 2026-12-01
+/// 第二轮：「蛋太多了，我做不过来」，要能一按钮测满架滚动）。
+/// 仅 `kDebugMode` 可达，纯会话态、不写库；release 构建按钮不存在。
+const int kDebugDemoShelfItemCount = 30;
 
 /// 收藏箱 / 愿望池弹窗的**实际宽度**（纯函数，便于单测；C136 需求 2）。
 ///
@@ -248,6 +269,15 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
   /// 关闭即恢复真实列表。默认 false（不在 initState / 任何持久层登记，
   /// 纯会话内存态，退出页面即还原）。
   bool _demoEggs = false;
+
+  /// 🔴 玄参 2026-12-01 第二轮：满架调试开关（独立于树上 [_demoEggs]）。
+  ///
+  /// 仅 `kDebugMode` 构建可达（AppBar 的 `if (kDebugMode)` 按钮包裹），
+  /// 开启时 [_dialogShelfContent] 把箱 / 池弹窗蛋列表整体替换为
+  /// [kDebugDemoShelfItemCount] 条演示蛋——不写库、不碰 provider、不碰真实
+  /// 愿望；关闭即恢复真实数据。默认 false，纯会话内存态，退出页面即还原。
+  /// ⚠️ 不复用 `_demoEggs`：树上演示的「恰 2 写点 / 唯一替换点」守卫必须保持。
+  bool _demoShelfItems = false;
 
   late final DateTime _now;
 
@@ -319,7 +349,8 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
           .read(settingsStoreProvider)
           .wishAnniversaryShownOn(childId: childId);
       final String today = dayKey(_now);
-      final AnniversaryResult result = await ref.read(wishAnniversaryProvider.future);
+      final AnniversaryResult result =
+          await ref.read(wishAnniversaryProvider.future);
       if (!mounted) return;
       final bool shouldShow = !result.isEmpty && shown != today;
       if (shouldShow) {
@@ -650,8 +681,8 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
   /// 圆角24 + SingleChildScrollView。**高度上限**照花园「玩法说明」弹窗同款
   /// 模式（玄参 2026-11-30 第四轮 B1）：[gardenHelpDialogMaxHeight] 限屏高七成，
   /// 内容超出由内部 `SingleChildScrollView` 自然滚动（旧 85% 屏高近乎压满全屏）。
-  /// [content] 是已组装好的只读 body（[_boxContent] / [_poolContent]），
-  /// 与整页分段共用同一份实现，避免重复渲染逻辑。
+  /// 玄参 2026-12-01：内容区由卡片列表改为 [_dialogShelfContent] 的愿望蛋
+  /// 展示架；整页分段的 [_boxContent] / [_poolContent] 保持原样不删。
   ///
   /// 🔴 C136 需求 2：宽度不再写死 420，改由 [wishListDialogWidth] 按视口算并交给
   /// `SizedBox(width: ...)` 做 **tight** 约束（只当 maxWidth 用会收缩到内容固有宽）。
@@ -662,7 +693,8 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
     required Key key,
     required String title,
     required String hint,
-    required Widget content,
+    required AppLocalizations t,
+    required WishShelfMode mode,
   }) {
     showDialog<void>(
       context: context,
@@ -708,7 +740,8 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
                           IconButton(
                             key: const Key('wish_list_dialog_close'),
                             icon: const Icon(Icons.close),
-                            tooltip: MaterialLocalizations.of(ctx).closeButtonTooltip,
+                            tooltip: MaterialLocalizations.of(ctx)
+                                .closeButtonTooltip,
                             onPressed: () => Navigator.of(ctx).pop(),
                           ),
                         ],
@@ -722,7 +755,16 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      content,
+                      // 🔴 玄参 2026-12-01：卡片列表换成愿望蛋展示架。
+                      // 标题 / hint / 限高 / 定宽骨架零改动，只换 content。
+                      _dialogShelfContent(
+                        t,
+                        mode,
+                        maxHeight: (gardenHelpDialogMaxHeight(screen.height) -
+                                kWishShelfDialogChromeReserve)
+                            .clamp(0.0, double.infinity)
+                            .toDouble(),
+                      ),
                     ],
                   ),
                 ),
@@ -770,6 +812,20 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
                 icon: const Icon(Icons.auto_awesome_outlined),
                 tooltip: '演示满树 10 蛋',
                 onPressed: () => setState(() => _demoEggs = !_demoEggs),
+              ),
+            // 🔴 玄参 2026-12-01 第二轮：满架调试按钮（独立字段，不碰树上 demo）。
+            // 必须 `if (kDebugMode)` 紧贴本 IconButton —— test/verify 源码守卫
+            // 用结构化正则钉死，注释里的同款字样不算数；release 整按钮裁剪。
+            if (kDebugMode)
+              IconButton(
+                key: const Key('wish_tree_debug_shelf'),
+                icon: Icon(_demoShelfItems
+                    ? Icons.inventory_2
+                    : Icons.inventory_2_outlined),
+                color: _demoShelfItems ? Colors.amber : null,
+                tooltip: _demoShelfItems ? '关闭演示满架愿望' : '演示满架愿望',
+                onPressed: () =>
+                    setState(() => _demoShelfItems = !_demoShelfItems),
               ),
           ],
         ),
@@ -849,8 +905,8 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
   /// 「已挂 N / 额度 M」+「开始许愿」按钮（M 随等级变化）。
   Widget _buildHangingRow(AppLocalizations t) => Consumer(
         builder: (BuildContext context, WidgetRef ref, Widget? _) {
-          final WishBadge badge = ref.watch(wishBadgeProvider).value ??
-              const WishBadge();
+          final WishBadge badge =
+              ref.watch(wishBadgeProvider).value ?? const WishBadge();
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -858,11 +914,13 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
                 Text(
                   t.wishTreeHanging(badge.mounted, badge.quota),
                   key: const Key('wish_tree_hanging'),
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700),
                 ),
                 Text(
                   t.wishTreeLevel(badge.focusLevel),
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF8A7A66)),
+                  style:
+                      const TextStyle(fontSize: 12, color: Color(0xFF8A7A66)),
                 ),
                 const Spacer(),
                 FilledButton.icon(
@@ -894,17 +952,16 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
   /// 详情浮层的办法列表（见 [WishDetailBody]），树上蛋只呈现蛋图。
   Widget _buildTree(AppLocalizations t) => Consumer(
         builder: (BuildContext context, WidgetRef ref, Widget? _) {
-          final List<Wish> wishes = ref.watch(wishTreeProvider).value ?? <Wish>[];
+          final List<Wish> wishes =
+              ref.watch(wishTreeProvider).value ?? <Wish>[];
           // 树上树按 treeSlot 升序（记忆锚点，不由时间冲掉）。
-          final List<Wish> sorted = <Wish>[...wishes]
-            ..sort((Wish a, Wish b) =>
-                (a.treeSlot ?? 0).compareTo(b.treeSlot ?? 0));
+          final List<Wish> sorted = <Wish>[...wishes]..sort(
+              (Wish a, Wish b) => (a.treeSlot ?? 0).compareTo(b.treeSlot ?? 0));
 
           final List<WishEgg> eggs = <WishEgg>[];
           for (final Wish wish in sorted) {
             final List<Task> tasks =
-                ref.watch(wishTasksFamilyProvider(wish.id)).value ??
-                    <Task>[];
+                ref.watch(wishTasksFamilyProvider(wish.id)).value ?? <Task>[];
             final int wayCount = tasks.length;
             // R7-P0-02：蛋联动与 face 正交，复用唯一门控纯函数 wishTasksAllDone。
             final List<CheckIn> checkIns =
@@ -950,13 +1007,15 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
                   key: const Key('wish_box_dialog'),
                   title: t.wishSceneBoxLabel,
                   hint: t.wishBoxListHint,
-                  content: _boxContent(t),
+                  t: t,
+                  mode: WishShelfMode.box,
                 ),
                 onOpenPool: () => _openListDialog(
                   key: const Key('wish_pool_dialog'),
                   title: t.wishScenePoolLabel,
                   hint: t.wishPoolListHint,
-                  content: _poolContent(t),
+                  t: t,
+                  mode: WishShelfMode.pool,
                 ),
                 boxLabel: t.wishSceneBoxLabel,
                 poolLabel: t.wishScenePoolLabel,
@@ -1028,6 +1087,50 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
           ),
       ];
 
+  /// 30 条满架演示蛋（仅 kDebugMode 构建可达，见 AppBar 的独立开关）。
+  ///
+  /// 玄参 2026-12-01 第二轮原话：「能否往下滚，你得给我做一个调试按钮，不然
+  /// 蛋太多了，我做不过来」。三条硬边界（与树上 [_debugDemoEggList] 同口径）：
+  ///  · **不写库 / 不碰 provider / 不碰真实愿望**——纯 UI 演示层，只替换弹窗
+  ///    展示架的入参；箱 / 池的取回按钮虽在，但 onRestore 为空操作；
+  ///  · 三态混合：箱按 index 交替 wish / growing，池恒 done（与真实选图口径
+  ///    一致）；池的 🌟/🤝 徽标按奇偶混合，key 带 demo 后缀不撞真实数据；
+  ///  · 文案「演示 N」硬编码中文：调试件不入 ARB（与树上 demo 同先例），
+  ///    release 构建本方法不可达。
+  List<WishShelfEgg> _debugDemoShelfEggList(
+    AppLocalizations t,
+    WishShelfMode mode,
+  ) =>
+      List<WishShelfEgg>.generate(kDebugDemoShelfItemCount, (int i) {
+        final String id = 'demo_shelf_$i';
+        final bool self = i.isEven;
+        return WishShelfEgg(
+          id: id,
+          asset: switch (mode) {
+            WishShelfMode.box =>
+              i.isEven ? WishTreeArt.eggWish : WishTreeArt.eggGrowing,
+            WishShelfMode.pool => WishTreeArt.eggDone,
+          },
+          label: '演示 ${i + 1}',
+          onTap: () {},
+          key: Key('wish_shelf_egg_$id'),
+          textKey: Key('wish_shelf_text_$id'),
+          badgeEmoji: mode == WishShelfMode.pool ? (self ? '🌟' : '🤝') : null,
+          badgeLabel: mode == WishShelfMode.pool
+              ? (self ? t.wishSelfFulfilledBadge : t.wishParentFulfilledBadge)
+              : null,
+          badgeKey: mode == WishShelfMode.pool
+              ? Key(self
+                  ? 'wish_pool_self_badge_demo_$i'
+                  : 'wish_pool_parent_badge_demo_$i')
+              : null,
+          restoreLabel: mode == WishShelfMode.box ? t.wishRestoreFromBox : null,
+          onRestore: mode == WishShelfMode.box ? () {} : null,
+          restoreKey:
+              mode == WishShelfMode.box ? Key('wish_shelf_restore_$id') : null,
+        );
+      });
+
   /// 整页分段用的收藏箱 body（外层给滚动容器）。
   Widget _buildBox(AppLocalizations t) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -1037,12 +1140,99 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
   /// 收藏箱只读内容：整页分段与居中弹窗共用同一份实现。
   Widget _boxContent(AppLocalizations t) => Consumer(
         builder: (BuildContext context, WidgetRef ref, Widget? _) {
-          final List<Wish> wishes = ref.watch(wishBoxedProvider).value ?? <Wish>[];
+          final List<Wish> wishes =
+              ref.watch(wishBoxedProvider).value ?? <Wish>[];
           return WishCollectionBox(
             wishes: wishes,
             t: t,
             highlightWishId: _highlightWishId,
             onRestore: (Wish wish) => _restore(wish, t),
+          );
+        },
+      );
+
+  /// 弹窗展示架内容（玄参 2026-12-01）：只读装配，数据仍走页级 provider。
+  ///
+  /// · 箱：蛋图由 [wishShelfEggAssetOf] 选 wish/growing 两态；🎗 沿用 `isTagged`；
+  ///   每蛋下方保留「取回」小按钮 → [_restore]（额度满仍可点，由既有
+  ///   `wishBoxFullHint` 引导承接），点蛋进详情的双路径互不干扰。
+  /// · 池：蛋图恒 eggDone；🌟/🤝 复用 `WishPoolTile.isSelfFulfilled` 单一判据
+  ///   并保留原 key / 语义文案，避免 C136 既有 QA 断言回归。
+  /// 蛋的 `onTap` 统一接 [_openDetail]（既有详情卡入口一字不改）。
+  Widget _dialogShelfContent(
+    AppLocalizations t,
+    WishShelfMode mode, {
+    required double maxHeight,
+  }) =>
+      Consumer(
+        builder: (BuildContext context, WidgetRef ref, Widget? _) {
+          final List<Wish> wishes = switch (mode) {
+            WishShelfMode.box => ref.watch(wishBoxedProvider).value ?? <Wish>[],
+            WishShelfMode.pool => ref.watch(wishPoolProvider).value ?? <Wish>[],
+          };
+          // 🔴 调试满架：30 条演示蛋整体替换真实列表（不写库 / 不改 provider）。
+          // 关闭即恢复下方真实装配；树上 `_demoEggs` 的写点数一字未动。
+          final List<WishShelfEgg> eggs = _demoShelfItems
+              ? _debugDemoShelfEggList(t, mode)
+              : <WishShelfEgg>[];
+          if (!_demoShelfItems) {
+            for (final Wish wish in wishes) {
+              if (mode == WishShelfMode.box) {
+                // 箱内愿望仍可能有家长布置的办法（详情里为只读隐藏），
+                // 这里只取条数走唯一三态判据，不新增 provider / 不写库。
+                final int wayCount =
+                    ref.watch(wishTasksFamilyProvider(wish.id)).value?.length ??
+                        0;
+                eggs.add(WishShelfEgg(
+                  id: wish.id,
+                  asset: wishShelfEggAssetOf(
+                    wish: wish,
+                    wayCount: wayCount,
+                    achieved: false,
+                  ),
+                  label: wish.text,
+                  onTap: () => _openDetail(wish, t),
+                  key: Key('wish_shelf_egg_${wish.id}'),
+                  textKey: Key('wish_collection_text_${wish.id}'),
+                  taggedLabel: wish.isTagged ? t.wishTreeTagRibbon : null,
+                  restoreLabel: t.wishRestoreFromBox,
+                  onRestore: () => _restore(wish, t),
+                  restoreKey: Key('wish_collection_restore_${wish.id}'),
+                  highlight: _highlightWishId == wish.id,
+                ));
+              } else {
+                final bool self = WishPoolTile.isSelfFulfilled(wish);
+                eggs.add(WishShelfEgg(
+                  id: wish.id,
+                  asset: wishShelfEggAssetOf(
+                    wish: wish,
+                    wayCount: 0,
+                    achieved: true,
+                  ),
+                  label: wish.text,
+                  onTap: () => _openDetail(wish, t),
+                  key: Key('wish_shelf_egg_${wish.id}'),
+                  textKey: const Key('wish_pool_text'),
+                  badgeEmoji: self ? '🌟' : '🤝',
+                  badgeLabel: self
+                      ? t.wishSelfFulfilledBadge
+                      : t.wishParentFulfilledBadge,
+                  badgeKey: Key(
+                      self ? 'wish_pool_self_badge' : 'wish_pool_parent_badge'),
+                  highlight: _highlightWishId == wish.id,
+                ));
+              }
+            }
+          }
+          return WishShelf(
+            eggs: eggs,
+            maxHeight: maxHeight,
+            emptyText: mode == WishShelfMode.box
+                ? t.wishTreeEmptyBox
+                : t.wishTreeEmptyPool,
+            emptyKey: mode == WishShelfMode.box
+                ? const Key('wish_collection_empty')
+                : const Key('wish_tree_empty_pool'),
           );
         },
       );
@@ -1059,7 +1249,8 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
   /// 与弹窗的 SingleChildScrollView，避免无界高度溢出。
   Widget _poolContent(AppLocalizations t) => Consumer(
         builder: (BuildContext context, WidgetRef ref, Widget? _) {
-          final List<Wish> wishes = ref.watch(wishPoolProvider).value ?? <Wish>[];
+          final List<Wish> wishes =
+              ref.watch(wishPoolProvider).value ?? <Wish>[];
           final int stamped = ref.watch(wishStampedCountProvider).value ?? 0;
           final int milestone =
               WishOrchestrationService.poolMilestoneCount(stamped);
@@ -1082,7 +1273,8 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
                 child: Text(
                   t.wishTreeEmptyPool,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 15, color: Color(0xFF8A7A66)),
+                  style:
+                      const TextStyle(fontSize: 15, color: Color(0xFF8A7A66)),
                 ),
               ),
             );
@@ -1181,6 +1373,28 @@ String wishTreeEggAssetOf(WishTreeEgg egg) => switch (egg) {
       WishTreeEgg.growing => WishTreeArt.eggGrowing,
       WishTreeEgg.done => WishTreeArt.eggDone,
     };
+
+/// 展示架蛋图（玄参 2026-12-01 三态口径）：
+///  · 愿望池 = 已实现 ⇒ 恒 [WishTreeEgg.done]（eggDone）；
+///  · 收藏箱 = 未实现 ⇒ 复用树上唯一纯函数链 `wishTreeFaceOf → wishTreeEggOf
+///    → wishTreeEggAssetOf`，`tasksAllDone` 恒 false（箱内尚未进池），
+///    因此只会落在 wish / growing 两态；极端历史数据即使算出 done 也降级为
+///    growing，保证「箱子里的蛋不能显示成达成蛋」。
+///
+/// 纯函数、零 provider / 零 Flutter，便于测试直接钉真值表。
+String wishShelfEggAssetOf({
+  required Wish wish,
+  required int wayCount,
+  required bool achieved,
+}) {
+  if (achieved) return wishTreeEggAssetOf(WishTreeEgg.done);
+  final WishTreeEgg egg = wishTreeEggOf(
+    face: wishTreeFaceOf(wish: wish, wayCount: wayCount),
+    tasksAllDone: false,
+  );
+  return wishTreeEggAssetOf(
+      egg == WishTreeEgg.done ? WishTreeEgg.growing : egg);
+}
 
 /// 详情页主体（在浮层 scope 内构建，文案由页面取好经 [t] 传入）。
 ///
@@ -1318,12 +1532,12 @@ class WishDetailBody extends ConsumerWidget {
                 // 任何「直接进池」按钮与这些提交按钮并存。
                 showDidIt: useManualTask && !task.requiresFocus,
                 // R6-P0-02④：pending / done 由打卡流水派生，卡片显示只读胶囊。
-                done: wishTaskStageOf(
-                        task: task, checkIns: checkIns, now: now) ==
-                    WishTaskStage.done,
-                pending: wishTaskStageOf(
-                        task: task, checkIns: checkIns, now: now) ==
-                    WishTaskStage.awaitingVerify,
+                done:
+                    wishTaskStageOf(task: task, checkIns: checkIns, now: now) ==
+                        WishTaskStage.done,
+                pending:
+                    wishTaskStageOf(task: task, checkIns: checkIns, now: now) ==
+                        WishTaskStage.awaitingVerify,
                 onDidIt: useManualTask && !task.requiresFocus
                     ? () => onDidIt(task)
                     : null,

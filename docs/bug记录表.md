@@ -1332,7 +1332,7 @@ UPDATE plants SET stage = 0, growth_progress = 0.0, stage_started_at = <unix秒>
 | **真 Bug（1 项）** | `garden_page.dart` 的 `_backFace()` 故事区用 `Expanded + Text(lore.story, maxLines: 4, overflow: ellipsis)`，固定卡高下长文案第 4 行被吞且无任何滚动手段，zh/en 均复现。<br>**修法**：新增 `ScrollController _storyScrollCtrl`（`dispose` 中释放），故事区改 `RawScrollbar(controller, thumbVisibility: true, thickness: 3.5, radius: 2)` 包 `SingleChildScrollView(controller, padding: EdgeInsets.only(right: 9))`，去掉 `maxLines`/`overflow` 让全文可达。🔴 **卡片高度行 `height: kPlantCardHeight * uiScaleOf(context)` 逐字未改**，卡宽/字号/其它视觉零改动。 |
 | **非 Bug（1 项 · 定性）** | QA 第 1 轮在 en + textScale 1.3 下报「背面头部 Column 8px 底部溢出」——在干净基线 `61780d4` 上同一断言同样红，属**既有无关问题**，与本批修复无关。测试夹具据实分流：zh 用 1.3（中文故事短、头部无此问题）、en 用 1.0（长故事已足够溢出，绕开既有头部红），两档都真走滚动路径。 |
 | **测试** | 新增 `test/verify/qa_species_card_back_scroll_test.dart`（5 例：zh/en 各「全文可读 + 滚到末尾」与「垂直拖拽不误触翻面」+ 1 源码守卫）。真实 widget 路径（装配 `GardenPage` → 点空盆开选种弹窗 → 点卡翻面），断言 `RawScrollbar` + `SingleChildScrollView` 在场、故事 `Text` 无 `maxLines`/无 `overflow`、背面 Container 高度仍严格 `= kPlantCardHeight * uiScaleOf(context)`、`jumpTo(maxScrollExtent)` 全文可达、拖拽后仍在背面。源码守卫钉死高度行逐字未改、故事区无 `maxLines: 4`、控制器已释放。 |
-| **状态** | ✅ 代码 + 测试 + 文档已同步；✅ **玄参 iPhone 17 双模拟器复测通过**（「植物卡片说明显示完全了，测试通过」）——背面右侧滑块可滚全文、卡高/尺寸未变；✅ **已授权提交**（2026-11-30，与 F214 同批，提交号以 `git log --oneline -1` 为准）。 |
+| **状态** | ✅ 代码 + 测试 + 文档已同步；✅ **玄参 iPhone 17 双模拟器复测通过**（「植物卡片说明显示完全了，测试通过」）——背面右侧滑块可滚全文、卡高/尺寸未变；✅ **已提交 `4cdb4b7`**（2026-11-30，与 F214 同批、C151）。 |
 
 ## F214 · 🔴 除虫动画中浇水导致虫未清 + 全花园锁死（iPad Pro 13 · 已修复 · 待玄参模拟器确认）
 
@@ -1342,4 +1342,24 @@ UPDATE plants SET stage = 0, growth_progress = 0.0, stage_started_at = <unix秒>
 | **真 Bug（1 项 · 并发状态机锁死）** | **根因链**：`_clearPest` 写库成功后 `setState(_busy = true)` 并 `_playCareEffect(pest, onFinished: _onClearAnimated)`；动画期间 `CareEffectOverlay` 是 `IgnorePointer`，花盆点击未被挡；`_openCareSheet` / `_openPlantSheet` 原**无 `_busy` 闸门** ⇒ 浇水成功调 `_playCareEffect(water)` **直接覆盖** `_activeEffect` ⇒ 旧 pest spec 的 `onFinished`（`_onClearAnimated`）永不执行 ⇒ `_busy` 恒 true、`_suppressTickets` 恒非空、`_suppressReload` 抑制刷新 ⇒ 虫还在、全花园点击被挡，形成不可逆锁死。<br>**修法（两处）**：① `_openCareSheet` / `_openPlantSheet` 首行加 `if (_busy) return;`（入口闸门，动画期间不弹任何面板）；② `_playCareEffect` 覆盖 `_activeEffect` 前先摘出旧 `onFinished`，`setState` 之后补调 `superseded()`（不在 setState 内嵌套），保证被抢占动效的业务收尾恰好结算一次。 |
 | **测试** | 新增 `test/verify/qa_garden_care_concurrency_test.dart`（4 例）：真实 widget 路径①演出中点有植物盆不弹 `PlantCareCard`、②演出中另一盆浮标被挡且票据释放后仍可正常清除（不泄漏刷新）；③同构最小 `StatefulWidget` 复刻单槽 effect 覆盖语义（旧回调恰好结算一次、新 spec 留到自己的 onComplete）；④源码守卫钉死两个面板闸门 + 覆盖兜底三行。夹具补 just_audio 平台桩 + `AudioService.resetForTest()` + path_provider mock，点击花盆底部中间避开木牌热区，末尾 `pump(6s)` 排空 SnackBar/飘字 timer。 |
 | **复验** | QA 独立复验：全量 **6092 通过 / 1 失败**（唯一失败 `premium_alipay_entry_test.dart:251` 在干净基线 `61780d4` 上同样失败，既有无关）；`flutter analyze` **0 error / 0 warning / 76 info**（全为既有 info）；新增两文件 **9/9 全绿**；**3 组变异 RED-GREEN** 通过、恢复后 md5 一致；路由 **NoOne**。QA 变异自证确认守卫有效（M1 闸门去掉 / M2 补调去掉 / M3 卡背滚动去掉均转红）。 |
-| **状态** | ✅ 代码 + 测试 + 文档已同步；✅ **玄参 iPad Pro 13 双模拟器复测通过**——确认动画期间花盆不可点、除虫动画中不能选杂草，即入口闸门生效，「这样一来不容易出问题」可接受；✅ **已授权提交**（2026-11-30，与 F213 同批，提交号以 `git log --oneline -1` 为准）。 |
+| **状态** | ✅ 代码 + 测试 + 文档已同步；✅ **玄参 iPad Pro 13 双模拟器复测通过**——确认动画期间花盆不可点、除虫动画中不能选杂草，即入口闸门生效，「这样一来不容易出问题」可接受；✅ **已提交 `4cdb4b7`**（2026-11-30，与 F213 同批、C151）。 |
+
+## F215 · 🔴 花园玩法说明弹窗压满全屏（iPhone/iPad · 已修复 · 已验收）
+
+| 项 | 内容 |
+|---|---|
+| **发现** | 2026-11-30，玄参 iPhone / iPad 双模拟器截图反馈：花园页点左下角「玩法 / Play」木牌后弹出的说明弹窗几乎占满整个屏幕（iPhone 顶部贴灵动岛、底部贴 home 条，iPad 同样压满），观感差。要求只在屏幕中间部分显示、兼顾 iPhone/iPad 不同尺寸。详见裁定表 **C152-A**。 |
+| **真 Bug（1 项）** | `garden_page.dart:1946` `_showGardenHelp` 的 `ConstrainedBox(maxHeight: (viewport.maxHeight - 48).clamp(...))` = 全屏高减 48，内容长时直接撑满。<br>**修法**：新增常量 `kGardenHelpDialogMaxHeightRatio = 0.72` + 纯函数 `gardenHelpDialogMaxHeight(viewportHeight) => (viewportHeight × ratio).clamp(0, ∞)`（与宽度纯函数同款模式、便于单测钉死），`maxHeight` 改调该函数。弹窗内部本就是 `SingleChildScrollView`，限高后内容内部滚动、`Center` 保证垂直居中；内容不满七成时按内容收缩。🔴 **宽度口径（iPhone 350 / iPad 600，玄参 11-20 拍板）零改动**，弹窗文字样式/内容零改动。 |
+| **测试** | `test/m3/garden_help_dialog_width_test.dart`（+84/−12）：既有 8 条宽度断言原样保持；新增 8 条高度/居中断言——纯函数（ratio 0.72、844→607.68 / 1032→743.04 / 1372→987.84、0/负数钳 0、844 档严格小于旧「全屏−48」）+ 真实弹窗（iPhone 390×844、iPad 1032×1372：高 ≤ 屏高×72%+1、严格 < 全屏−48、上下间隙差 <2px 居中）+ 源码守卫（新公式行精确存在 + 旧公式已删）。 |
+| **复验** | 工程师定向 16/16 全绿、analyze 0e/0w/零新增；QA 独立复验 **NoOne**：全量 **6098 通过 / 1 既有失败**（唯一失败支付测试，干净基线同红）、**3 组变异 RED-GREEN**（ratio 0.72→0.95 / 改回旧公式 / 去 clamp）、md5 逐字节恢复。实测收益：iPhone 弹窗从 796pt → ≤608pt（矮约 24%）、iPad 从 1135pt → ≤988pt。 |
+| **状态** | ✅ 代码 + 测试已同步；✅ **玄参双模拟器复测通过**（「弹窗的高度可以，测试通过」）；✅ 已授权提交（与 F216/C152~C155 六批一批，提交号以 `git log --oneline -1` 为准）。 |
+
+## F216 · 🔴 花园玩法木牌热区超出牌面（iPhone/iPad · 已修复 · 已验收）
+
+| 项 | 内容 |
+|---|---|
+| **发现** | 2026-11-30，玄参在 F215 复测时附截图反馈：玩法木牌可点击区域明显超出木牌本身（木牌上方可见一条空白热区）。要求收窄到不超出木牌宽度/高度。详见裁定表 **C152-B**。 |
+| **真 Bug（1 项）** | `garden_background_layout.dart:56` 的 `kGardenSignNormalizedRect` 标定时**特意外扩**（牌面上方外扩 28 源像素、左右各 5，为凑 44pt 最小热区），玄参看到的空白就是外扩部分。<br>**修法**：归一矩形改为**牌面实测矩形**，四值独立复算——`left=96/1408=0.068182` / `top=2026/3104=0.652706` / `right=356/1408=0.252841` / `bottom=2178/3104=0.701675`（工程师复算纠正主理人派单笔误 0.652709→0.652706，QA 二次独立复算一致）。源像素 = 1408×3104（`assets/garden/background.jpg` 实测）。<br>🔴 权衡：iPhone 390×844 牌面高 ≈**42.1pt**（略低于 44pt 触摸指南），玄参拍板**视觉优先**；`kGardenPotAreaBottomFraction = 0.64` 数值未动（收窄后牌面顶 0.6527，余量从 ~4.3‰ 增至 ~12.7‰）。`garden_sign_hotspot.dart` 仅更新过时注释、功能零改动。 |
+| **测试** | `test/m3/garden_layout_v3_test.dart`：独立推导源像素改 96/356/2026/2178（不引用被测常量、破自指），360×780 与 400×880 硬钉值同步更新；**新增「热区矩形必须等于牌面矩形」四向 1e-6 容差断言**（任何外扩必红）；44pt 断言改版（宽度 ≥44 + 高度贴合牌面比例 152/260 + iPhone ≈42.1pt 硬钉 + iPad ≥44，权衡写入注释）。 |
+| **复验** | 工程师定向 37/37 全绿；QA 独立复验 **NoOne**：四归一值 Python 独立复算逐位一致、iPhone 牌面高独立核算 42.10pt 与硬钉 42.11±0.2 一致、全量 **6112 通过 / 1 既有失败**、**3 组变异 RED-GREEN**（改回旧外扩值四边断言全红）、恢复 md5 一致。 |
+| **状态** | ✅ 代码 + 测试已同步；✅ **玄参双模拟器复测通过**（木牌热区测试通过）；✅ 已授权提交（与 F215/C152~C155 六批一批，提交号以 `git log --oneline -1` 为准）。 |

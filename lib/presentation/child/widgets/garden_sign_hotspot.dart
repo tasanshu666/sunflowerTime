@@ -146,8 +146,9 @@ class _GardenSignHotspotState extends State<GardenSignHotspot>
       angle: kGardenSignLabelTiltRadians,
       child: Center(
         child: FractionallySizedBox(
-          // 占热区中带：宽 84% / 高 50%（热区上下各外扩过 ~6‰，牌面本体在中段）；
-          // 目标 = 文字高度接近牌面高的 40~50%（玄参 2026-11-06 复看截图后拍板放大）。
+          // 占牌面中带：宽 84% / 高 50%（热区 = 牌面矩形，2026-11-30 玄参拍板
+          // 不再外扩，牌面本体即整个热区）；目标 = 文字高度接近牌面高的 40~50%
+          // （玄参 2026-11-06 复看截图后拍板放大）。
           widthFactor: 0.84,
           heightFactor: 0.50,
           child: FittedBox(

@@ -160,6 +160,19 @@ const double kGardenHelpDialogMaxWidth = 600;
 double gardenHelpDialogWidth(double viewportWidth) =>
     (viewportWidth - 40).clamp(0.0, kGardenHelpDialogMaxWidth).toDouble();
 
+/// 「玩法说明」弹窗**高度上限**占视口高的比例（玄参 2026-11-30：弹窗太高压满
+/// 全屏，限屏高七成，上下各留约 14%，弹窗视觉居中于屏幕中部）。
+const double kGardenHelpDialogMaxHeightRatio = 0.72;
+
+/// 计算「玩法说明」弹窗的**高度上限**（纯函数，便于单测，与 [gardenHelpDialogWidth] 对称）。
+///
+/// 内容超出上限时由 `GardenHelpSheet` 内部的 `SingleChildScrollView` 自然滚动。
+/// 极端矮视口钳到 0，避免负值传给 `ConstrainedBox`。
+double gardenHelpDialogMaxHeight(double viewportHeight) =>
+    (viewportHeight * kGardenHelpDialogMaxHeightRatio)
+        .clamp(0.0, double.infinity)
+        .toDouble();
+
 /// 孩子端花园：植物养成主界面。
 ///
 /// [embedded] = true 时作为孩子端「花园」tab 的内容渲染（不叠加独立 Scaffold/AppBar，
@@ -1943,7 +1956,9 @@ class _GardenPageState extends ConsumerState<GardenPage> with ChildTabAutoRefres
                     // GardenHelpSheet = SingleChildScrollView + Column(min)，
                     // 松约束下会收缩到内容固有宽（≈300pt），iPad 上仍是窄长条。
                     constraints: BoxConstraints(
-                      maxHeight: (viewport.maxHeight - 48).clamp(0.0, double.infinity),
+                      // 玄参 2026-11-30：限屏高七成，弹窗不再压满全屏；内容超限
+                      // 由 GardenHelpSheet 内部 SingleChildScrollView 滚动。
+                      maxHeight: gardenHelpDialogMaxHeight(viewport.maxHeight),
                     ),
                     child: SizedBox(
                       // 玄参 2026-11-20 二次真机：给定宽，长文本在此宽度内正确换行。

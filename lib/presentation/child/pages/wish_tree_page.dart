@@ -18,6 +18,7 @@ library wish_tree_page;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -41,7 +42,7 @@ import 'package:sunflower_time/presentation/child/state/wish_tree_scene_state.da
 // C136 需求 2：复用花园「玩法说明」弹窗的宽度上限常量
 // `kGardenHelpDialogMaxWidth`（600），禁止在许愿树侧另写一个孪生数字。
 import 'package:sunflower_time/presentation/child/pages/garden_page.dart'
-    show kGardenHelpDialogMaxWidth;
+    show gardenHelpDialogMaxHeight, kGardenHelpDialogMaxWidth;
 import 'package:sunflower_time/presentation/child/widgets/child_confirm_card.dart';
 import 'package:sunflower_time/presentation/child/widgets/wish_anniversary_card.dart';
 import 'package:sunflower_time/presentation/child/widgets/wish_card_detail.dart';
@@ -56,6 +57,9 @@ import 'package:sunflower_time/shared/responsive.dart';
 
 /// 愿望详情弹层可见卡片 Key（几何测试载体：Dialog 自身铺满，卡片才是矩形）。
 const Key kWishDetailDialogKey = Key('wish_detail_dialog');
+
+/// 许愿树玩法说明弹窗 Key（玄参 2026-11-30 第四轮 B2：右上角说明图标）。
+const Key kWishHelpDialogKey = Key('wish_help_dialog');
 
 /// 收藏箱愿望（`boxedWishes()`；仓储已按 `createdAt` 倒序）。
 final wishBoxedProvider = FutureProvider.autoDispose<List<Wish>>((ref) async {
@@ -234,6 +238,16 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
 
   /// 高亮目标愿望 id（A36.3「看看它」）。
   String? _highlightWishId;
+
+  /// 🔴 玄参 2026-11-30 第五轮：装机实测「树上挂满 20 蛋」的调试开关。
+  ///
+  /// 仅 `kDebugMode` 构建可达（AppBar 的开关按钮被 `if (kDebugMode)` 包裹，
+  /// release 包既无按钮、本字段也恒为 false ⇒ 场景恒渲染真实愿望蛋）。
+  /// 开启时 [_buildTree] 把喂给场景的蛋列表**整体替换**为 10 颗演示蛋
+  /// （纯 UI 演示层：不写库、不碰 provider / 领域层 / treeSlot 排序），
+  /// 关闭即恢复真实列表。默认 false（不在 initState / 任何持久层登记，
+  /// 纯会话内存态，退出页面即还原）。
+  bool _demoEggs = false;
 
   late final DateTime _now;
 
@@ -472,6 +486,97 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
     }
   }
 
+  /// 许愿树玩法说明弹窗（玄参 2026-11-30 第四轮 B2：右上角说明图标）。
+  ///
+  /// 内容 4 条要点（儿童向短句），其中第 3 条**必须注明**「随专注等级提升解锁
+  /// 更多愿望栏」（玄参原话要求）。几何复用 B1 的钳高模式：宽走
+  /// [wishListDialogWidth]（tight），高走 [gardenHelpDialogMaxHeight] 限屏高
+  /// 七成 + 内部滚动 + 屏幕居中；复用既有文案键 [AppLocalizations.wishTreeGuideTitle]
+  /// 作标题、[AppLocalizations.wishTreeGuideOk] 作关闭按钮。
+  void _showWishHelp(AppLocalizations t) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) {
+        final Size screen = MediaQuery.sizeOf(ctx);
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+          child: SizedBox(
+            width: wishListDialogWidth(screen.width),
+            child: Container(
+              key: kWishHelpDialogKey,
+              constraints: BoxConstraints(
+                maxHeight: gardenHelpDialogMaxHeight(screen.height),
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBF0),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        t.wishTreeGuideTitle,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF5A4321),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _helpRule(t.wishHelpRule1),
+                      const SizedBox(height: 8),
+                      _helpRule(t.wishHelpRule2),
+                      const SizedBox(height: 8),
+                      _helpRule(t.wishHelpRule3),
+                      const SizedBox(height: 8),
+                      _helpRule(t.wishHelpRule4),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        key: const Key('wish_help_ok'),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: Text(t.wishTreeGuideOk),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 玩法说明单条要点（小圆点 + 正文，儿童向排版）。
+  Widget _helpRule(String text) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Padding(
+            padding: EdgeInsets.only(top: 7),
+            child: Icon(Icons.circle, size: 6, color: Color(0xFFB9A88E)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: Color(0xFF5A4321),
+              ),
+            ),
+          ),
+        ],
+      );
+
   void _openDetail(Wish wish, AppLocalizations t) {
     // A36.3 消失时机③：点别处（进详情）⇒ 清高亮。
     if (_highlightWishId != null) {
@@ -542,16 +647,21 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
   /// 收藏箱 / 愿望池居中卡片弹窗（玄参 iPad 13 反馈 3）。
   ///
   /// 几何照抄 [_openDetail]：Dialog transparent + insetPadding(24,40) +
-  /// maxHeight 85% 屏高 + 圆角24 + SingleChildScrollView。
+  /// 圆角24 + SingleChildScrollView。**高度上限**照花园「玩法说明」弹窗同款
+  /// 模式（玄参 2026-11-30 第四轮 B1）：[gardenHelpDialogMaxHeight] 限屏高七成，
+  /// 内容超出由内部 `SingleChildScrollView` 自然滚动（旧 85% 屏高近乎压满全屏）。
   /// [content] 是已组装好的只读 body（[_boxContent] / [_poolContent]），
   /// 与整页分段共用同一份实现，避免重复渲染逻辑。
   ///
   /// 🔴 C136 需求 2：宽度不再写死 420，改由 [wishListDialogWidth] 按视口算并交给
   /// `SizedBox(width: ...)` 做 **tight** 约束（只当 maxWidth 用会收缩到内容固有宽）。
   /// ⚠️ 树上愿望的详情卡（[_openDetail]）玄参没提，保持 420 不动。
+  /// 🔴 玄参 2026-11-30 第四轮 B1：标题行下新增一行 [hint] 顶部说明（小字次要色，
+  /// 收藏箱 / 愿望池各一条），让孩子一眼知道这个容器是干什么的。
   void _openListDialog({
     required Key key,
     required String title,
+    required String hint,
     required Widget content,
   }) {
     showDialog<void>(
@@ -568,7 +678,8 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
             child: Container(
               key: key,
               constraints: BoxConstraints(
-                maxHeight: screen.height * 0.85,
+                // 玄参 2026-11-30：限屏高七成（与花园弹窗同一纯函数），不再 85% 压满。
+                maxHeight: gardenHelpDialogMaxHeight(screen.height),
               ),
               decoration: BoxDecoration(
                 color: const Color(0xFFFFFBF0),
@@ -602,6 +713,14 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
                           ),
                         ],
                       ),
+                      // 顶部说明（B1）：小字 + 次要棕灰，不抢列表主体。
+                      Text(
+                        hint,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF8A7A66),
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       content,
                     ],
@@ -629,6 +748,30 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
             icon: const Icon(Icons.arrow_back),
             onPressed: () => context.pop(),
           ),
+          // 🔴 玄参 2026-11-30 第四轮 B2：右上角「玩法说明」入口。AppBar 的
+          // actions 槽在页面最右上（树上场景在其下方全屏铺开，互不重叠），
+          // help_outline 图标风格与页面 Material 图标一致。
+          actions: <Widget>[
+            IconButton(
+              key: const Key('wish_tree_help'),
+              icon: const Icon(Icons.help_outline),
+              tooltip: t.wishTreeGuideTitle,
+              onPressed: () => _showWishHelp(t),
+            ),
+            // 🔴 玄参 2026-11-30 第五轮：装机实测「树上满树蛋」的调试开关
+            //     （第六轮口径：演示蛋 10 颗 = kWishSlotMaxPremium）。
+            // 🔴🔴 必须 `if (kDebugMode)` 条件渲染——本 App 已上架，release
+            // 包绝不出现（test/verify/qa_wish_tree_debug_eggs_test.dart 有
+            // 源码守卫钉死这一条）。文案硬编码中文：调试件不入 ARB（见该
+            // 测试的 ARB 零新增守卫与取舍说明）。
+            if (kDebugMode)
+              IconButton(
+                key: const Key('wish_tree_debug_eggs'),
+                icon: const Icon(Icons.auto_awesome_outlined),
+                tooltip: '演示满树 10 蛋',
+                onPressed: () => setState(() => _demoEggs = !_demoEggs),
+              ),
+          ],
         ),
         body: SafeArea(
           child: Column(
@@ -785,12 +928,19 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
             ));
           }
 
+          // 🔴 玄参 2026-11-30 第五轮：调试演示开关（仅 kDebugMode 可达，
+          // 见 AppBar 的 `if (kDebugMode)` 按钮）。开启时把喂给场景的蛋列表
+          // **整体替换**为 10 颗演示蛋——真实愿望列表原样保留、不写库、
+          // 不碰 provider / 领域层 / treeSlot 排序，关闭即恢复。
+          final List<WishEgg> sceneEggs =
+              _demoEggs ? _debugDemoEggList() : eggs;
+
           return Stack(
             children: <Widget>[
               // 场景占满 Expanded 给到的全部空间（不再 0.56 切分）。
               WishTreeScene(
                 key: const Key('wish_tree_scene'),
-                eggs: eggs,
+                eggs: sceneEggs,
                 // R7-P0-03 图3：底部三圆形按钮按手机系数缩，iPad 恒 1.0。
                 actionScale: compactScaleOf(context),
                 onStartWish: () => _startWish(t),
@@ -799,11 +949,13 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
                 onOpenBox: () => _openListDialog(
                   key: const Key('wish_box_dialog'),
                   title: t.wishSceneBoxLabel,
+                  hint: t.wishBoxListHint,
                   content: _boxContent(t),
                 ),
                 onOpenPool: () => _openListDialog(
                   key: const Key('wish_pool_dialog'),
                   title: t.wishScenePoolLabel,
+                  hint: t.wishPoolListHint,
                   content: _poolContent(t),
                 ),
                 boxLabel: t.wishSceneBoxLabel,
@@ -813,7 +965,8 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
                 poolCount: _poolCount(),
               ),
               // 空树提示浮在场景中部（不再依赖卡片列表位置）。
-              if (sorted.isEmpty)
+              // 调试演示开启时不提示空树：场景已挂满 10 颗演示蛋，提示会自相矛盾。
+              if (sorted.isEmpty && !_demoEggs)
                 Positioned.fill(
                   child: Center(
                     key: const Key('wish_tree_empty_tree'),
@@ -841,6 +994,39 @@ class _WishTreePageState extends ConsumerState<WishTreePage> {
           );
         },
       );
+
+  /// 10 颗调试演示蛋（仅 kDebugMode 构建可达，见 AppBar 开关）。
+  ///
+  /// 🔴 玄参 2026-11-30 第五轮原话：「你得给我设定一个测试按钮，来进行测试
+  /// 20个蛋的情况」（第六轮口径改 10：`kWishSlotMaxPremium` 收紧为 10，
+  /// 演示蛋随天花板同源）。三条硬边界：
+  ///  · **不写库 / 不碰 provider / 领域层 / treeSlot 排序**——纯 UI 演示层，
+  ///    蛋列表只是替换 `WishTreeScene.eggs` 的入参，树上真实愿望列表原样保留；
+  ///  · **treeSlot 0~9 升序**：蛋 i 落 `WishTreeScene.eggSlotsFor` 的第 i 槽
+  ///    （外圈优先铁律下，先挂的蛋全在外圈大蛋位）；
+  ///  · **三态混合按圈层档分配**：外圈 4 颗 eggDone（达成）、中圈 3 颗
+  ///    eggGrowing（实现中）、内圈 3 颗 eggWish（许愿）——与圈层容量表
+  ///    （外 4 / 中 3 / 内 3）同源，展示三种蛋图 + 三档透视缩放。
+  ///
+  /// `label` / tooltip 硬编码中文：调试件不入 ARB（demo 文案无 l10n 需求，
+  /// release 构建本方法不可达，见 `test/verify/qa_wish_tree_debug_eggs_test.dart`
+  /// 的 ARB 零新增守卫）。`onTap` 空实现——不弹详情、不写任何东西。
+  static const int kDebugDemoEggCount = 10;
+
+  List<WishEgg> _debugDemoEggList() => <WishEgg>[
+        for (int i = 0; i < kDebugDemoEggCount; i++)
+          WishEgg(
+            // 圈层容量表外 4 / 中 3 / 内 3 ⇒ 按索引档位选蛋图。
+            asset: switch (i) {
+              < 4 => WishTreeArt.eggDone,
+              < 7 => WishTreeArt.eggGrowing,
+              _ => WishTreeArt.eggWish,
+            },
+            label: '演示蛋 ${i + 1}',
+            onTap: () {},
+            key: Key('wish_card_demo_$i'),
+          ),
+      ];
 
   /// 整页分段用的收藏箱 body（外层给滚动容器）。
   Widget _buildBox(AppLocalizations t) => SingleChildScrollView(

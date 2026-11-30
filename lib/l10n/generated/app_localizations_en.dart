@@ -4109,6 +4109,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wishScenePoolLabel => 'Wish Pool';
 
   @override
+  String get wishBoxListHint =>
+      'Wishes you can\'t do yet can rest in the Keepsake Box — take them out again later';
+
+  @override
+  String get wishPoolListHint =>
+      'Fulfilled wishes live here — tap one to see how it came true';
+
+  @override
+  String get wishHelpRule1 =>
+      'Tap \"Make a Wish\" to write a wish down — it becomes an egg hanging on the tree';
+
+  @override
+  String get wishHelpRule2 =>
+      'Add ideas and keep checking in — the egg grows as you go';
+
+  @override
+  String get wishHelpRule3 =>
+      'As your focus level goes up, more wish slots unlock';
+
+  @override
+  String get wishHelpRule4 =>
+      'Fulfilled wishes move to the Wish Pool; the ones for later rest in the Keepsake Box';
+
+  @override
   String get gardenWishTreeEntryLabel => 'Wish Tree';
 
   @override

@@ -189,8 +189,9 @@ const Map<FeatureKey, FeatureRule> kEntitlementMatrix = <FeatureKey, FeatureRule
     freeQuota: kUnlimitedQuota,
     premiumQuota: kUnlimitedQuota,
   ),
-  // 许愿树挂载位：这里的额度是**满级天花板**（free = kWishSlotMaxFree = 10 /
-  // premium = kWishSlotMaxPremium = 20），只供买断页展示与对照。
+  // 许愿树挂载位：这里的额度是**满级天花板**（free = kWishSlotMaxFree = 5 /
+  // premium = kWishSlotMaxPremium = 10；玄参 2026-11-30 拍板 5/10），只供
+  // 买断页展示与对照。
   // 🔴 实际额度一律走 wishSlotQuotaFor（唯一实现），禁止用 featureQuotaFor 判定。
   // 🔴 只拦新增、绝不删存量（C69 红线）。
   FeatureKey.wishSlot: FeatureRule(
@@ -273,12 +274,20 @@ int crossedTitleNodes(int focusLevel) {
 }
 
 /// Actual simultaneous wish slots at [focusLevel] (the sole judgement).
+///
+/// 🔴 玄参 2026-11-30 晚拍板：免费档完全不变（`base + 已跨过称号节点数`，
+/// 天花板 [kWishSlotMaxFree] = 5）；付费档**取消 ×2 倍数**，与免费同速逐级 +1，
+/// 只是天花板为 [kWishSlotMaxPremium] = 10 —— 剩余 5 颗顺延到后续称号节点：
+/// Lv0=1 / Lv1=2 / Lv5=3 / Lv10=4 / Lv15=5 / Lv20=6 / Lv25=7 / Lv30=8 /
+/// Lv35=9 / Lv40=10（9 个锚点恰好用满，不新增节点）。
+/// 两档均按各自天花板钳制；超额只拦新增、绝不删存量（C69）。
 int wishSlotQuotaFor({
   required int focusLevel,
   required bool isPremium,
 }) {
   final int base = kWishSlotBaseFree + crossedTitleNodes(focusLevel);
-  return isPremium ? base * kWishSlotPremiumMultiplier : base;
+  final int ceiling = isPremium ? kWishSlotMaxPremium : kWishSlotMaxFree;
+  return base < ceiling ? base : ceiling;
 }
 
 /// Add-only gate: never deletes or trims existing wishes (C69).

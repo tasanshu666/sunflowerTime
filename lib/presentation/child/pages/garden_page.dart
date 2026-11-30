@@ -956,6 +956,11 @@ class _GardenPageState extends ConsumerState<GardenPage> with ChildTabAutoRefres
   /// 面板返回结果（C29 扩展）：浇水/施肥动效类型 → 在该花盆位置播放一次性动效；
   /// 铲除返还额 → 分因 SnackBar「铲除成功，返还 N ☀」（植物已删，飘字无格可挂）。
   Future<void> _openCareSheet(String plantId, int potIndex) async {
+    // 🔴 玄参 2026-11-30 双模拟器：除虫/浇水动效期间（约 4.1s，`_busy` 锁整页）
+    // 点花盆不得再打开养护面板 —— 否则浇水返回的 effect 会在 [_playCareEffect]
+    // 覆盖掉正在播的 pest spec → 旧 onFinished 永不结算 → 票据泄漏 + 整页锁死。
+    // 与 [_onLockedPotTap] / [_confirmAndPlant] 同款闸门：动画期间点任何花盆直接忽略。
+    if (_busy) return;
     final PlantCareResult result = await showPlantCareCard(context, plantId);
     if (!mounted) return;
     // 养护成功 → 在该花盆位置播放一次性动效（动效结束自动移除自身）。
@@ -1529,6 +1534,13 @@ class _GardenPageState extends ConsumerState<GardenPage> with ChildTabAutoRefres
         cue = AudioCue.carePest;
     }
     AudioService.instance.playSfx(cue);
+    // 🔴 玄参 2026-11-30 双模拟器兜底：旧动效未播完就被新动效覆盖（本字段是
+    // 单点槽位）时，旧 spec 的 onFinished 永远等不到 CareEffectOverlay.onComplete
+    // → 旧业务的票据/_busy 永不结算（虫还在、整页锁死）。覆盖前先摘出旧回调，
+    // setState 之后补调一次（不在 setState 内嵌套，避免 setState during build）。
+    // CareEffectOverlay.onComplete 读的是 *当前* spec 的回调，故旧回调只可能走这里，
+    // 不会与本兜底重复调用；新回调仍由新动画的 onComplete 正常结算。
+    final VoidCallback? superseded = _activeEffect?.onFinished;
     setState(() => _activeEffect = _CareEffectSpec(
           type: type,
           offset: local,
@@ -1539,6 +1551,7 @@ class _GardenPageState extends ConsumerState<GardenPage> with ChildTabAutoRefres
           durationMs: durationMs,
           onFinished: onFinished,
         ));
+    if (superseded != null) superseded();
   }
 
   /// 本页此刻是否真的「在屏幕上」（决定成长演出**现在播**还是**入队**）。
@@ -2780,6 +2793,9 @@ class _GardenPageState extends ConsumerState<GardenPage> with ChildTabAutoRefres
   ///
   /// 计价口径与领域层 [PlantGrowthService.plantPaymentOptions] **一致**（单点真源）。
   Future<void> _openPlantSheet(int potIndex) async {
+    // 🔴 玄参 2026-11-30 双模拟器：空盆同样受动效期整页闸门保护（同 [_openCareSheet]）。
+    // 动画期间点空盆不得打开选种弹窗，避免后续种植/支付路径重演 effect 覆盖死锁。
+    if (_busy) return;
     final PlantGrowthService svc = ref.read(plantGrowthServiceProvider);
     final List<({PlantSpecies sp, List<_PlantPaymentButton> buttons})> rows =
         <({PlantSpecies sp, List<_PlantPaymentButton> buttons})>[];
@@ -4263,8 +4279,14 @@ class _PlantTileState extends State<_PlantTile>
   /// 当前是否翻到背面。
   bool _showBack = false;
 
+  /// 背面小故事区专用滚动控制器（玄参 2026-11-30 双模拟器反馈：卡片背面
+  /// `lore.story` 第 4 行被截断且无滚动手段）。卡片**高度不变**，只让故事区
+  /// 在固定高度内可滚；控制器独占本区，不与其它 Scrollable 共享。
+  late final ScrollController _storyScrollCtrl = ScrollController();
+
   @override
   void dispose() {
+    _storyScrollCtrl.dispose();
     _flipCtrl.dispose();
     super.dispose();
   }
@@ -4476,13 +4498,29 @@ class _PlantTileState extends State<_PlantTile>
               style: TextStyle(
                   fontSize: 12, fontWeight: FontWeight.w700, color: _accent)),
           const SizedBox(height: 3),
+          // 🔴 玄参 2026-11-30 双模拟器：背面故事在第 4 行被截断、没有滚动手段。
+          // 容器高度（见上方 `height: kPlantCardHeight * uiScaleOf(context)`）一个字不改，
+          // 只把故事区换成「内部滚动 + 右侧常驻滑块」：去掉 maxLines/ellipsis，全文可读。
+          // 视觉方向：外层 flip 的 rotateY(π) × 本面镜像的 rotateY(π) = 单位变换，
+          // 故按常规「右侧」写滚条，显示出来就在卡片右边（不会翻到左边）。
+          // 手势：SingleChildScrollView 的垂直拖拽在手势竞技场里优先于父级 onTap，
+          // 拖动滚动不会误触翻面；单击空白处仍走 [_toggleFlip]。
           Expanded(
-            child: Text(
-              lore.story,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 11, height: 1.3, color: Color(0xFF6B6252)),
+            child: RawScrollbar(
+              controller: _storyScrollCtrl,
+              thumbVisibility: true,
+              thickness: 3.5,
+              radius: const Radius.circular(2),
+              child: SingleChildScrollView(
+                controller: _storyScrollCtrl,
+                // 右侧留出滚条宽度，滑块不压住文字末列。
+                padding: const EdgeInsets.only(right: 9),
+                child: Text(
+                  lore.story,
+                  style: const TextStyle(
+                      fontSize: 11, height: 1.3, color: Color(0xFF6B6252)),
+                ),
+              ),
             ),
           ),
         ],

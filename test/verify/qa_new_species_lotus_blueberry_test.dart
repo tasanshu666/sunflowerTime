@@ -12,8 +12,8 @@
 ///  A. AssetManifest 打包实测：14 张静态图 / 6 个成长帧叶子目录各 27 帧连续 / 6 段 mp3；
 ///  B. 定价与成长时长单点派生：species_lotus / species_blueberry 的档位、时长与种下价；
 ///  C. 头像卡溢出（本轮 lib 改动最需独立验）：320×568 / 800×600 无溢出，
-///     1024×1366 卡片不得被 `Flexible` 拉满（含实测高度数值），12 项均可滚动触达；
-///  D. i18n 无残留：头像卡 10 物种英文全命中、选种卡背面图鉴英文无 CJK、zh 与 ARB 逐字一致；
+///     1024×1366 卡片不得被 `Flexible` 拉满（含实测高度数值），16 项均可滚动触达；
+///  D. i18n 无残留：头像卡 13 物种英文全命中、选种卡背面图鉴英文无 CJK、zh 与 ARB 逐字一致；
 ///  E. 成长音效回退链：`growSfxAssetCandidates` 第一候选是物种专属且文件真实存在，
 ///     第二候选才是通用兜底。
 library qa_new_species_lotus_blueberry_test;
@@ -82,10 +82,11 @@ const List<String> _kTransitionDirs = <String>[
 /// 每段成长帧帧数（玄参交付 27 帧；写死 > 从实现常量取）。
 const int _kFramesPerTransition = 27;
 
-/// 头像卡选项 = 阳光 + 11 物种 = 12。
-const int _kAvatarOptionCount = 12;
+/// 头像卡选项 = 阳光 + 15 物种 = 16（2026-11-30 增火焰花 /
+/// 地涌金莲 / 仙人掌 / 海葵草）。
+const int _kAvatarOptionCount = 16;
 
-/// 英文物种名（10 种；硬写 ARB en 期望值，防止实现漏 i18n 也一起「自洽」）。
+/// 英文物种名（13 种；硬写 ARB en 期望值，防止实现漏 i18n 也一起「自洽」）。
 const Map<String, String> _kEnglishSpeciesName = <String, String>{
   'species_sunflower': 'Sunflower',
   'species_moon_orchid': 'Moon Orchid',
@@ -97,9 +98,12 @@ const Map<String, String> _kEnglishSpeciesName = <String, String>{
   'species_rose': 'Rose',
   'species_lotus': 'Lotus',
   'species_blueberry': 'Blueberry',
+  'species_golden_lotus': 'Golden Lotus',
+  'species_cactus': 'Cactus',
+  'species_anemone_grass': 'Anemone Grass',
 };
 
-/// 中文物种名（10 种；zh 逐字比对用）。
+/// 中文物种名（13 种；zh 逐字比对用）。
 const Map<String, String> _kChineseSpeciesName = <String, String>{
   'species_sunflower': '向日葵',
   'species_moon_orchid': '月光兰',
@@ -111,6 +115,9 @@ const Map<String, String> _kChineseSpeciesName = <String, String>{
   'species_rose': '玫瑰',
   'species_lotus': '荷花',
   'species_blueberry': '蓝莓',
+  'species_golden_lotus': '地涌金莲',
+  'species_cactus': '仙人掌',
+  'species_anemone_grass': '海葵草',
 };
 
 /// CJK（汉字 + 扩展 A + 中日韩标点 + 全角符号）—— 英文文案里出现任一字符即残留。
@@ -547,8 +554,8 @@ void main() {
           reason: '蓝莓不是初始物种，不得出现免费选项');
     });
 
-    test('B5 · 新物种不污染既有物种：物种表 11 种且顺序末尾为 荷花 → 蓝莓 → 大王花', () {
-      expect(kSeedPlantSpecies.length, 11);
+    test('B5 · 新物种不污染既有物种：物种表 15 种且顺序末尾为 火焰花 → 地涌金莲 → 仙人掌 → 海葵草', () {
+      expect(kSeedPlantSpecies.length, 15);
       expect(
         kSeedPlantSpecies.map((PlantSpecies s) => s.id).toList(),
         <String>[
@@ -563,6 +570,10 @@ void main() {
           'species_lotus',
           'species_blueberry',
           'species_rafflesia',
+          'species_flame_flower',
+          'species_golden_lotus',
+          'species_cactus',
+          'species_anemone_grass',
         ],
       );
     });
@@ -577,7 +588,7 @@ void main() {
           for (final PlantSpecies s in kSeedPlantSpecies) 'avatar_option_${s.id}',
         ];
 
-    testWidgets('C1 · 窄屏 320×568：无 RenderFlex 溢出，12 个选项全部在树内',
+    testWidgets('C1 · 窄屏 320×568：无 RenderFlex 溢出，16 个选项全部在树内',
         (WidgetTester tester) async {
       await _pumpAvatarCard(
         tester,
@@ -600,7 +611,7 @@ void main() {
       expect(tester.takeException(), isNull, reason: '窄屏滚动后仍不得溢出');
     });
 
-    testWidgets('C2 · 默认 800×600：无 RenderFlex 溢出，12 项同样可触达',
+    testWidgets('C2 · 默认 800×600：无 RenderFlex 溢出，16 项同样可触达',
         (WidgetTester tester) async {
       await _pumpAvatarCard(
         tester,
@@ -612,7 +623,7 @@ void main() {
       for (final String k in allOptionKeys()) {
         expect(find.byKey(ValueKey<String>(k)), findsOneWidget, reason: '$k 缺失');
       }
-      // 800×600 也要求「第 12 项可触达」（此视口下可能已经一屏放下，仍走同一断言）。
+      // 800×600 也要求「尾项（第 16 项海葵草）可触达」（此视口下可能已经一屏放下，仍走同一断言）。
       await _expectLastOptionReachable(tester, viewportHeight: 600);
     });
 
@@ -626,8 +637,11 @@ void main() {
       expect(tester.takeException(), isNull);
 
       final Rect dialog = tester.getRect(find.byKey(_kDialogKey));
+      // 尾行哨兵取「实际最后一个选项」，避免新增物种后蓝莓不再处于尾行导致误判
+      // （2026-11-30 火焰花 / 地涌金莲 / 仙人掌 / 海葵草追加为第 13~16 项后，
+      // 蓝莓不再处于尾行）。
       final Rect lastOption = tester.getRect(
-          find.byKey(const ValueKey<String>('avatar_option_species_blueberry')));
+          find.byKey(ValueKey<String>(allOptionKeys().last)));
       // 视口可用高 = 1366 − insetPadding 上下 24×2。
       const double viewportHeight = 1366;
       const double availableHeight = viewportHeight - 48;
@@ -676,7 +690,7 @@ void main() {
   // D · i18n 无残留
   // ═══════════════════════════════════════════════════════════════════════
   group('D · i18n：英文无 CJK 残留、中文与 ARB zh 逐字一致', () {
-    testWidgets('D1 · 英文头像卡：10 个物种名全部命中英文（含 Lotus / Blueberry）且无 CJK',
+    testWidgets('D1 · 英文头像卡：13 个物种名全部命中英文（含 Lotus / Golden Lotus / Cactus / Anemone Grass）且无 CJK',
         (WidgetTester tester) async {
       await _pumpAvatarCard(
         tester,

@@ -185,14 +185,16 @@ void main() {
   // A · 实现契约（种子表 / i18n / 美术路径 / 成长音效路径）
   // ═══════════════════════════════════════════════════════════════════════
   group('A · 大王花接入的实现契约', () {
-    test('A1 · kSeedPlantSpecies 含第 11 种大王花：精英档 + 480h + 不订阅限定', () {
+    test('A1 · kSeedPlantSpecies 含第 11 种大王花：精英档 + 480h + 不订阅限定（现共 15 种）', () {
       final List<PlantSpecies> hits = kSeedPlantSpecies
           .where((PlantSpecies s) => s.id == _kSpeciesId)
           .toList();
       expect(hits, hasLength(1), reason: '物种表必须恰好有一条 species_rafflesia');
-      expect(kSeedPlantSpecies.length, 11, reason: '2026-11-20 起应为 11 种');
-      expect(kSeedPlantSpecies.last.id, _kSpeciesId,
-          reason: '大王花应追加在物种表末尾（展示顺序）');
+      expect(kSeedPlantSpecies.length, 15,
+          reason: '2026-11-30 火焰花 + 地涌金莲/仙人掌/海葵草追加后共 15 种');
+      expect(kSeedPlantSpecies.map((PlantSpecies s) => s.id).toList().indexOf(_kSpeciesId),
+          10,
+          reason: '大王花仍是第 11 项（2026-11-30 火焰花追加在其后）');
 
       final PlantSpecies sp = hits.single;
       expect(sp.name, _kZhName, reason: '落库基线名');
@@ -219,7 +221,7 @@ void main() {
 
     test('A3 · kKnownSpeciesIds / speciesNameOrNull：大王花中英文命中', () {
       expect(kKnownSpeciesIds, contains(_kSpeciesId));
-      expect(kKnownSpeciesIds.length, 11);
+      expect(kKnownSpeciesIds.length, 15);
       expect(speciesNameOrNull(_kSpeciesId, AppLocalizationsZh()), _kZhName);
       expect(speciesNameOrNull(_kSpeciesId, AppLocalizationsEn()), _kEnName);
       expect(speciesNameOrNull('species_no_such_plant', AppLocalizationsZh()),

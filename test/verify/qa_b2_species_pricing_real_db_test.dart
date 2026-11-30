@@ -103,8 +103,9 @@ Future<int> _plantCount(db.AppDatabase database) async {
 PlantSpecies _sp(String id) =>
     kSeedPlantSpecies.firstWhere((PlantSpecies s) => s.id == id);
 
-// 11 物种 id（顺序 = 展示顺序；2026-10-08 删星辰花/虹影蕨，F151 增葡萄、F153 增玫瑰，
-// 2026-11-08 增荷花 / 蓝莓，2026-11-20 增大王花）。
+// 15 物种 id（顺序 = 展示顺序；2026-10-08 删星辰花/虹影蕨，F151 增葡萄、F153 增玫瑰，
+// 2026-11-08 增荷花 / 蓝莓，2026-11-20 增大王花，2026-11-30 增火焰花 /
+// 地涌金莲 / 仙人掌 / 海葵草）。
 const List<String> _kAllIds = <String>[
   'species_sunflower',
   'species_moon_orchid',
@@ -117,17 +118,22 @@ const List<String> _kAllIds = <String>[
   'species_lotus',
   'species_blueberry',
   'species_rafflesia',
+  'species_flame_flower',
+  'species_golden_lotus',
+  'species_cactus',
+  'species_anemone_grass',
 ];
 
 void main() {
   // ── 计价矩阵 ────────────────────────────────────────────────────────────
-  group('D1 · plantCost / fragmentCostOf 11 物种矩阵（与口径逐条对齐）', () {
-    test('物种表恰 11 种、顺序 = 展示顺序、无 daisy/cactus', () {
+  group('D1 · plantCost / fragmentCostOf 15 物种矩阵（与口径逐条对齐）', () {
+    test('物种表恰 15 种、顺序 = 展示顺序、无已删的 daisy', () {
       expect(kSeedPlantSpecies.map((PlantSpecies s) => s.id).toList(), _kAllIds);
       final Set<String> ids =
           kSeedPlantSpecies.map((PlantSpecies s) => s.id).toSet();
       expect(ids.contains('species_daisy'), isFalse);
-      expect(ids.contains('species_cactus'), isFalse);
+      // species_cactus 于 2026-11-30 作为新物种重新入表。
+      expect(ids.contains('species_cactus'), isTrue);
     });
 
     test('plantCost 矩阵（low / high 同值）', () async {
@@ -148,6 +154,10 @@ void main() {
         'species_lotus': (PlantCostKind.fragments, kSpeciesFragmentCostPremium),
         'species_blueberry': (PlantCostKind.sunlight, kSpeciesSunlightCostCommon),
         'species_rafflesia': (PlantCostKind.fragments, kSpeciesFragmentCostPremium),
+        'species_flame_flower': (PlantCostKind.sunlight, kSpeciesSunlightCostCommon),
+        'species_golden_lotus': (PlantCostKind.fragments, kSpeciesFragmentCostPremium),
+        'species_cactus': (PlantCostKind.sunlight, kSpeciesSunlightCostCommon),
+        'species_anemone_grass': (PlantCostKind.fragments, kSpeciesFragmentCostPremium),
       };
       for (final MapEntry<String, (PlantCostKind, int)> e in expectLow.entries) {
         final PlantCost low = await ctx.svc.plantCost(_sp(e.key), AgeTier.low);
@@ -170,6 +180,12 @@ void main() {
       expect(ctx.svc.fragmentCostOf(_sp('species_blueberry')),
           kSpeciesFragmentCostCommon,
           reason: 'species_blueberry 为普通档（2026-11-08）→ 档位派生 10');
+      expect(ctx.svc.fragmentCostOf(_sp('species_flame_flower')),
+          kSpeciesFragmentCostCommon,
+          reason: 'species_flame_flower 为普通档（2026-11-30）→ 档位派生 10');
+      expect(ctx.svc.fragmentCostOf(_sp('species_cactus')),
+          kSpeciesFragmentCostCommon,
+          reason: 'species_cactus 为普通档（2026-11-30）→ 档位派生 10');
       for (final String id in <String>[
         'species_moon_orchid',
         'species_coral_orchid',
@@ -177,6 +193,8 @@ void main() {
         'species_grape',
         'species_lotus',
         'species_rafflesia',
+        'species_golden_lotus',
+        'species_anemone_grass',
       ]) {
         expect(ctx.svc.fragmentCostOf(_sp(id)), kSpeciesFragmentCostPremium,
             reason: '$id 为 rare → 档位派生 15（F144：10 → 15）');

@@ -36,16 +36,16 @@ import 'package:sunflower_time/l10n/generated/app_localizations.dart';
 import 'package:sunflower_time/l10n/generated/app_localizations_en.dart';
 import 'package:sunflower_time/l10n/generated/app_localizations_zh.dart';
 
-/// 11 个物种的中英文名 —— 提示文案里**一个都不许出现**。
+/// 15 个物种的中英文名 —— 提示文案里**一个都不许出现**。
 const List<String> _speciesNames = <String>[
   '向日葵', '月光兰', '番茄', '草莓', '珊瑚岭兰', '翡翠绣球', '葡萄', '玫瑰', //
-  '荷花', '蓝莓', '大王花', //
+  '荷花', '蓝莓', '大王花', '火焰花', '地涌金莲', '仙人掌', '海葵草', //
   'Sunflower', 'Moon Orchid', 'Tomato', 'Strawberry',
   'Coral Ridge Orchid', 'Jade Hydrangea', 'Grape', 'Rose', 'Lotus', 'Blueberry',
-  'Rafflesia',
+  'Rafflesia', 'Flame Flower', 'Golden Lotus', 'Cactus', 'Anemone Grass',
 ];
 
-/// 覆盖**全部 11 个物种 id**（2026-11-20 起）+ 2 个历史已删物种 id（验证「找不到 → 普通档」）。
+/// 覆盖**全部 15 个物种 id**（2026-11-30 起）+ 2 个历史已删物种 id（验证「找不到 → 普通档」）。
 const List<String> _allSpeciesIds = <String>[
   'species_sunflower',
   'species_moon_orchid',
@@ -58,6 +58,10 @@ const List<String> _allSpeciesIds = <String>[
   'species_lotus',
   'species_blueberry',
   'species_rafflesia',
+  'species_flame_flower',
+  'species_golden_lotus',
+  'species_cactus',
+  'species_anemone_grass',
   // 2026-10-08 玄参删除的两种（老库里仍可能有残留券/种子）。
   'species_star_flower',
   'species_rainbow_fern',
@@ -145,7 +149,7 @@ void main() {
       }
     });
 
-    test('档位映射与 isPremium 严格同源（普通 5 种 / 精英 6 种，2026-11-20 起为 11 种）', () {
+    test('档位映射与 isPremium 严格同源（普通 7 种 / 精英 8 种，2026-11-30 起为 15 种）', () {
       int common = 0;
       int premium = 0;
       for (final PlantSpecies sp in kSeedPlantSpecies) {
@@ -158,10 +162,10 @@ void main() {
           common++;
         }
       }
-      expect(common, 5,
-          reason: '2026-11-08：蓝莓入普通档（向日葵/番茄/草莓/玫瑰/蓝莓）');
-      expect(premium, 6,
-          reason: '2026-11-20：大王花入精英档（月光兰/珊瑚岭兰/翡翠绣球/葡萄/荷花/大王花）');
+      expect(common, 7,
+          reason: '2026-11-30：火焰花/仙人掌入普通档（向日葵/番茄/草莓/玫瑰/蓝莓/火焰花/仙人掌）');
+      expect(premium, 8,
+          reason: '2026-11-30：地涌金莲/海葵草入精英档（月光兰/珊瑚岭兰/翡翠绣球/葡萄/荷花/大王花/地涌金莲/海葵草）');
       // 兜底常量仍在（kStarterSpeciesId = 免费向日葵，不进本提示）。
       expect(kStarterSpeciesId, 'species_sunflower');
     });

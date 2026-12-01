@@ -3,9 +3,10 @@
 /// ## 定位
 /// 弹窗骨架 / 顶部说明 / 限高 / 定宽全部留在 `wish_tree_page.dart` 的
 /// `_openListDialog`，本文件只负责**内容区**：一排排愿望蛋 + 每行下方一条搁板。
-/// 美术按玄参拍板先用现有奶油卡风格垫底（不引入任何新图片素材、不改 pubspec）：
+/// 美术按玄参拍板先用现有奶油卡风格垫底（不改 pubspec）：
 ///  · 奶油色底板 + 圆角描边（与 `creamCardDecoration` 同一色系）；
-///  · 木色搁板线（纯 `Container` + `BoxDecoration` 绘制），一行一条；
+///  · 每行一条真实木隔板图（`assets/wish_tree/wish_shelf_plank.png`），
+///    按内容宽等比算高并钳在 36~64pt；缺图时回退原纯色细条（测试宿主照常跑）；
 ///  · 蛋图复用 `WishTreeArt.eggWish / eggGrowing / eggDone`，选图由页面层经
 ///    `wishTreeFaceOf → wishTreeEggOf → wishTreeEggAssetOf` 纯函数链算好后传入
 ///    （与树上场景同一口径，本组件不读 provider、不写任何状态机）。
@@ -170,8 +171,26 @@ class WishShelf extends StatelessWidget {
   /// 列间距（格与格之间的水平空隙）；行间距由搁板下方的 margin 承担。
   static const double spacing = 8;
 
-  /// 木色搁板厚度。
-  static const double plankHeight = 9;
+  /// 木隔板原图宽高比（3904 / 640 = 6.1），按内容宽等比算搁板高度。
+  static const double plankAssetAspectRatio = 3904 / 640;
+
+  /// 搁板高度下界（pt）：窄屏也像一块木板而非细线。
+  static const double plankHeight = 36;
+
+  /// 搁板高度上界（pt）：iPad 等比算出的 90pt 会挤占蛋空间，故封顶。
+  static const double plankMaxHeight = 64;
+
+  /// 按真实内容宽算搁板高度：iPhone 294/6.1≈48，iPad 552/6.1≈90→64。
+  /// 纯函数，便于双端尺寸口径复算；素材缺失兜底也用同一高度。
+  static double plankHeightOf(double contentWidth) =>
+      (contentWidth / plankAssetAspectRatio)
+          .clamp(plankHeight, plankMaxHeight)
+          .toDouble();
+
+  /// 木隔板素材（玄参 2026-12-01 交付；PNG 原图 3904×640，两端圆角、正面
+  /// 散布星星 / 彩虹 / 爱心）。测试宿主没有 asset bundle，加载失败时沿用原
+  /// 纯色细条兜底（见 build 内 Image.asset 的 errorBuilder），美术永不阻塞测试。
+  static const String plankAsset = 'assets/wish_tree/wish_shelf_plank.png';
 
   /// 蛋图所在白色卡片的四边内边距。
   static const double cellInnerPadding = 4;
@@ -228,6 +247,7 @@ class WishShelf extends StatelessWidget {
           const int columns = kWishShelfColumns;
           final double cellWidth = WishShelf.cellWidthOf(width);
           final double eggSize = WishShelf.eggSizeOf(cellWidth);
+          final double shelfPlankHeight = WishShelf.plankHeightOf(width);
           final List<Widget> rows = <Widget>[];
           for (int start = 0; start < eggs.length; start += columns) {
             final int rowIndex = rows.length ~/ 2;
@@ -249,22 +269,33 @@ class WishShelf extends StatelessWidget {
                 ],
               ),
             );
-            // 每行蛋下方一条搁板线（一行一条，key 带行号便于测试计数）。
+            // 每行蛋下方一条真实木隔板（一行一条，key 带行号便于测试计数）。
+            // 图在下、蛋在上：Row 先入列表，搁板后入列表，层级不变。
             rows.add(
               Container(
                 key: Key('wish_shelf_plank_$rowIndex'),
-                height: WishShelf.plankHeight,
+                height: shelfPlankHeight,
                 margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFC89B6C),
-                  borderRadius: BorderRadius.circular(4),
-                  boxShadow: const <BoxShadow>[
-                    BoxShadow(
-                      color: Color(0x33000000),
-                      blurRadius: 4,
-                      offset: Offset(0, 2),
+                child: Image.asset(
+                  WishShelf.plankAsset,
+                  width: width,
+                  height: shelfPlankHeight,
+                  fit: BoxFit.fill,
+                  // 测试宿主无 asset bundle ⇒ 回退原纯色细条（同 key / 同高 / 同 margin）。
+                  errorBuilder: (BuildContext _, Object __, StackTrace? ___) =>
+                      Container(
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFC89B6C),
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: Color(0x33000000),
+                          blurRadius: 4,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             );

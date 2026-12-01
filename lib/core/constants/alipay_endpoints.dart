@@ -38,9 +38,9 @@ const String kAlipayPlatformAndroid = 'android';
 
 /// 上报给服务端的 App 版本号。
 ///
-/// ⚠️ 与 `pubspec.yaml` 的 `version: 1.1.0+2107` 保持一致；发版改 version 时同步此处
+/// ⚠️ 与 `pubspec.yaml` 的 `version: 1.1.0+2108` 保持一致；发版改 version 时同步此处
 /// （项目未引入 package_info_plus，避免为一个风控字段新增插件）。
-const String kAlipayAppVersion = '1.1.0+2107';
+const String kAlipayAppVersion = '1.1.0+2108';
 
 /// 设备哈希盐（与 SharedPreferences 持久 UUID 拼接后 sha256 取前 32 位；仅风控，不绑权益）。
 const String kAlipayDeviceHashSalt = 'sunflowertime.alipay.device.v1';

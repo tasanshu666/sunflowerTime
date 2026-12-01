@@ -307,7 +307,7 @@ void main() {
     expect(
       rows.map((List<Offset> r) => r.length).toList(),
       <int>[3, 3, 3, 3, 3, 1],
-      reason: '16 个条目必须固定 3+3+3+3+3+1 六行（窄屏手机不再折成 2 列，平板不漂移）',
+      reason: '16 个条目在 320 窄屏为 3+3+3+3+3+1 六行（列数恒 3，平板见测试⑥）',
     );
 
     // 每行（含不满一行的尾行）都必须水平居中于弹窗。
@@ -329,9 +329,12 @@ void main() {
     }
   });
 
-  /// 平板（800×600 测试默认视口）下行结构与手机**完全一致**（3+3+3+3+3+1、尾行居中、
-  /// 条目尺寸 / 间距统一）—— 钉死「平板与手机一致美观」。
-  testWidgets('⑥ 平板视口：行结构与手机一致（3+3+3+3+3+1），条目尺寸统一', (tester) async {
+  /// 平板（800×600 测试默认视口 ⇒ cardWidthOf(800)=400）下**列数恒 3、
+  /// 与手机一致**：3+3+3+3+3+1 六行、尾行居中、条目放大到 96 —— 钉死
+  /// 「iPad 跟 iPhone 保持一致，一排 3 个，头像放大」（玄参三轮拍板）。
+  /// 玄参 2026-12-01 三轮返工：二轮的 4/5 列自适应口径作废（一排 5 个头像
+  /// 太小），本用例随之改回 3 列 + 放大格。
+  testWidgets('⑥ 平板视口：列数恒 3 与手机一致（3+3+3+3+3+1），条目放大 96', (tester) async {
     await pumpPage(tester);
     await tester.tap(find.byKey(const ValueKey<String>('child_avatar_tap')));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
@@ -356,13 +359,27 @@ void main() {
     expect(
       rows.map((List<Offset> r) => r.length).toList(),
       <int>[3, 3, 3, 3, 3, 1],
-      reason: '平板视口同样固定 3+3+3+3+3+1（行结构不随屏宽漂移）',
+      reason: '800 宽视口列数恒 3（与手机一致）⇒ 16 项 3+3+3+3+3+1 六行',
     );
 
-    // 两视口下条目尺寸完全一致（窄屏 72pt 格 → 平板同款）。
+    // 每行（含尾行）仍水平居中于弹窗。
+    final double dialogCenterX = tester
+        .getCenter(find.byKey(const ValueKey<String>('child_avatar_dialog')))
+        .dx;
+    for (final List<Offset> row in rows) {
+      final double rowCenterX = (row.first.dx + row.last.dx) / 2;
+      expect(rowCenterX, closeTo(dialogCenterX, 1.0),
+          reason: '每行（含第 ${rows.indexOf(row) + 1} 行）水平居中');
+    }
+
+    // 平板条目放大：cardWidthOf(800)=400 → optionWidthOf(400)=96。
+    // 手机窄屏按可用宽收缩（测试⑤ 320 视口 ≥72、≥44pt 触点照旧）。
     for (final String k in optionKeys()) {
-      expect(tester.getSize(find.byKey(ValueKey<String>(k))).width, 72.0,
-          reason: '条目尺寸平板与手机一致（72pt 格）');
+      expect(
+          tester.getSize(find.byKey(ValueKey<String>(k))).width,
+          AvatarPickerCardMetrics.optionWidthOf(
+              AvatarPickerCardMetrics.cardWidthOf(800.0)),
+          reason: '平板条目格 = optionWidthOf(cardWidthOf(800)) = 96（头像放大）');
     }
   });
 }

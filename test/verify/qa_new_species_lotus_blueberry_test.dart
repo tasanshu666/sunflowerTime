@@ -637,32 +637,43 @@ void main() {
       expect(tester.takeException(), isNull);
 
       final Rect dialog = tester.getRect(find.byKey(_kDialogKey));
-      // 尾行哨兵取「实际最后一个选项」，避免新增物种后蓝莓不再处于尾行导致误判
-      // （2026-11-30 火焰花 / 地涌金莲 / 仙人掌 / 海葵草追加为第 13~16 项后，
-      // 蓝莓不再处于尾行）。
-      final Rect lastOption = tester.getRect(
-          find.byKey(ValueKey<String>(allOptionKeys().last)));
       // 视口可用高 = 1366 − insetPadding 上下 24×2。
       const double viewportHeight = 1366;
       const double availableHeight = viewportHeight - 48;
-      // 卡内底部留白 = 卡片 bottom − 尾行 bottom（设计上 = 卡内 padding-bottom 22）。
-      final double bottomGap = dialog.bottom - lastOption.bottom;
 
       // 实测值打到测试输出（交付报告要引用真实数值）。
       // ignore: avoid_print
       print('[QA-C3] 1024×1366 卡片实测：dialog=w${dialog.width}xh${dialog.height} '
-          'bottom=${dialog.bottom} 尾行 bottom=${lastOption.bottom} '
-          '卡内底部留白=${bottomGap.toStringAsFixed(2)} '
           '（视口可用高 ${availableHeight.toStringAsFixed(0)}）');
 
-      expect(dialog.height, lessThan(availableHeight * 0.7),
-          reason: '卡片被 Flexible 拉满了：height=${dialog.height} vs 可用 $availableHeight'
-              '（内容不足时卡片必须按内容收缩，不得出现大片空白）');
+      // 玄参 2026-12-01 三轮返工：列数恒 3、卡宽封顶 400、iPad（屏宽 ≥600）
+      // 高上限 440→660（「再加一半」），16 项六行超出网格视口 → 内部滚动。
+      // 旧断言「卡片按内容收缩 + 尾行 bottomGap ≈ 22」已不适用（尾行默认在
+      // 滚动区外），保留核心意图「卡片不被 Flexible 拉满」，并改钉：
+      // ① 卡宽 = cardWidthOf(1024)=400；② 卡高 ≤660 且不过小；③ 尾行可滚动触达。
+      expect(dialog.width, AvatarPickerCardMetrics.cardWidthOf(1024.0),
+          reason: '大屏卡片宽 = cardWidthOf(1024) = 400（3 列大头像自然宽）');
+      expect(
+          dialog.height,
+          lessThanOrEqualTo(
+              AvatarPickerCardMetrics.cardHeightOf(1366.0, 1024.0) + 1.0),
+          reason: 'iPad 视口卡高应限在 660 上限（cardHeightOf，440 再加一半），'
+              '不得被 Flexible 拉满');
       expect(dialog.height, greaterThan(200),
           reason: '卡片高度异常偏小（内容未渲染？）：${dialog.height}');
-      expect(bottomGap, inInclusiveRange(10.0, 44.0),
-          reason: '尾行之下出现多余空白：留白=${bottomGap.toStringAsFixed(2)}'
-              '（设计值 ≈ 卡内 padding-bottom 22）');
+      // 尾行（实际最后一个选项）经滚动后必须在视口内且可点。
+      final Finder lastOption =
+          find.byKey(ValueKey<String>(allOptionKeys().last));
+      await tester.ensureVisible(lastOption);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull, reason: '滚到尾行不应抛异常');
+      final Rect lastRect = tester.getRect(lastOption);
+      expect(lastRect.top, greaterThanOrEqualTo(0.0),
+          reason: '尾行滚到眼前后不得超出视口顶部：top=${lastRect.top}');
+      expect(lastRect.bottom, lessThanOrEqualTo(viewportHeight.toDouble()),
+          reason: '尾行滚到眼前后不得超出视口底部：bottom=${lastRect.bottom}');
+      expect(lastOption.hitTestable(), findsOneWidget,
+          reason: '尾行滚到眼前后必须可命中（未被裁切）');
     });
 
     testWidgets('C4 · 任意视口下第 12 项（大王花）可经滚动触达并可点',

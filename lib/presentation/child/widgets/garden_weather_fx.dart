@@ -1421,6 +1421,12 @@ class GardenWeatherFxPainter extends CustomPainter {
   /// 叶片路径（复用同一实例，每帧 `reset` ⇒ 零分配；第十一批新增）。
   final Path _leafPath = Path();
 
+  /// 水滴路径（代码自绘真雨滴批：复用同一实例，每帧 `reset` ⇒ 零分配）。
+  final Path _dropPath = Path();
+
+  /// 水滴渐变画笔缓存（key = 长度桶 / α 桶 / 底色哈希，稳态零分配）。
+  final Map<int, Paint> _dropPaints = <int, Paint>{};
+
   /// 叶脉提亮色缓存（key = 图层底色 value；同图层全部粒子同色 ⇒ 命中率 ~100%，
   /// 零逐帧分配；第十一批新增）。
   final Map<int, Color> _leafVeinColors = <int, Color>{};
@@ -1561,6 +1567,36 @@ class GardenWeatherFxPainter extends CustomPainter {
         <double>[0.0, 0.32, 0.74, 1.0],
       );
     _wavePaints[key] = p;
+    return p;
+  }
+
+  /// 真雨滴的渐变填充画笔（按长度 / α / 底色量化缓存，稳态每帧 0 分配）。
+  ///
+  /// 高光直接融进同一个 shader：**一次 drawPath 同时画出**
+  /// 「渐隐尾 → 本色身 → 提亮头 → 本色 → 底缘淡出」，不额外增加 draw call。
+  /// 渐变定义在局部原点、长轴 (0,len)，与 `_dropPath` 同一局部坐标系，
+  /// 由绘制处 translate/rotate 带着走（与 `_wavePaintFor` 同构）。
+  Paint _dropPaintFor(Color base, double len, double alpha) {
+    final int key = (len * 4).round() * 1000000 +
+        (alpha * 100).round() * 1024 +
+        (base.hashCode & 0x3FF);
+    final Paint? cached = _dropPaints[key];
+    if (cached != null) return cached;
+    final Color bright = Color.lerp(base, const Color(0xFFFFFFFF), 0.45)!;
+    final Paint p = Paint()
+      ..shader = ui.Gradient.linear(
+        Offset.zero,
+        Offset(0, len),
+        <Color>[
+          base.withValues(alpha: alpha * 0.10),
+          base.withValues(alpha: alpha * 0.55),
+          bright.withValues(alpha: alpha * 0.85),
+          base.withValues(alpha: alpha * 0.62),
+          base.withValues(alpha: alpha * 0.20),
+        ],
+        <double>[0.0, 0.35, 0.82, 0.95, 1.0],
+      );
+    _dropPaints[key] = p;
     return p;
   }
 
@@ -1822,12 +1858,30 @@ class GardenWeatherFxPainter extends CustomPainter {
     final double dx = math.sin(p.slant) * len;
     final double dy = math.cos(p.slant) * len;
     final Offset start = s.center - Offset(dx * 0.5, dy * 0.5);
-    final Offset end = start + Offset(dx, dy);
 
-    _stroke
-      ..color = p.color.withValues(alpha: p.alpha * s.opacity)
-      ..strokeWidth = p.stroke;
-    canvas.drawLine(start, end, _stroke);
+    // ── 代码自绘真雨滴（路线①-a）：尖尾圆头水滴 Path + 渐变高光，1 次 drawPath ──
+    // 局部坐标：尖端 (0,0)、圆头 (0,len)。圆头那段两个控制点必须压在 len 之下，
+    // 否则上半段被拉回、水滴会变成纺锤 / 菱形。宽度从既有线宽派生 ⇒ 两种日型自动不同。
+    final double w = (p.stroke * 2.4).clamp(3.0, 14.0);
+    _dropPath
+      ..reset()
+      ..moveTo(0, 0)
+      ..cubicTo(w * 0.45, len * 0.45, w * 0.50, len - w * 0.50, w * 0.50, len)
+      ..cubicTo(w * 0.50, len + w * 0.16, -w * 0.50, len + w * 0.16, -w * 0.50, len)
+      ..cubicTo(-w * 0.50, len - w * 0.50, -w * 0.45, len * 0.45, 0, 0)
+      ..close();
+    canvas.save();
+    canvas.translate(start.dx, start.dy);
+    // 🔴 用 -p.slant 而非 p.slant：Skia 的 rotate(θ) 把局部 (0,len) 映射到
+    //    (-len·sinθ, len·cosθ)；取 θ=-slant 才与原
+    //    end = start + (sin(slant)·len, cos(slant)·len) 同向，否则水滴朝反方向
+    //    倾斜、与水花落点错位。固定倾斜（无随 cycle 变化的旋转项）⇒ 天然无接缝。
+    canvas.rotate(-p.slant);
+    canvas.drawPath(
+      _dropPath,
+      _dropPaintFor(p.color, len, p.alpha * s.opacity),
+    );
+    canvas.restore();
 
     if (!allowSplash) return false;
 
@@ -1858,11 +1912,26 @@ class GardenWeatherFxPainter extends CustomPainter {
     final double r = (2.0 + 4.0 * k) * scale;
     final Paint splash = _fill
       ..color = p.color.withValues(alpha: (p.alpha * fade).clamp(0.0, 0.80));
+    // 第一只：原来的溅射圆点（位置 / 半径 / α 完全不变）。
     canvas.drawCircle(Offset(center.dx - spread, center.dy), r, splash);
-    canvas.drawCircle(
-      Offset(center.dx + spread, center.dy),
-      r * 0.78,
-      splash,
+    // 第二只：改成扁环涟漪 —— 半径随 k 从 0.4r 扩散到 2.6r、α 随 (1-k) 线性衰减，
+    // 扁环比 0.4 ⇒ 读作水面波纹。**每朵水花仍是 2 次 draw call**，
+    // 逻辑计数口径（splashCap 16 / 28）不动。
+    final double ripple = r * (0.4 + 2.2 * k);
+    // 🔴 _stroke 默认 PaintingStyle.fill（见字段定义）；必须显式设 stroke，
+    //    否则 drawOval 画成实心扁椭圆、strokeWidth 完全不生效（不是「环」）。
+    //    其余 _stroke 用法全是 drawLine，style 对 drawLine 无影响 ⇒ 无副作用。
+    _stroke
+      ..style = PaintingStyle.stroke
+      ..color = splash.color
+      ..strokeWidth = math.max(0.8, r * 0.22);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(center.dx + spread, center.dy),
+        width: ripple * 2,
+        height: ripple * 0.8,
+      ),
+      _stroke,
     );
     return true;
   }

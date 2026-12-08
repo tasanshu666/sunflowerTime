@@ -92,6 +92,9 @@ import 'package:sunflower_time/platform/iap_service.dart';
 import 'package:sunflower_time/platform/alipay_bridge.dart';
 import 'package:sunflower_time/domain/entities/settings.dart';
 import 'package:sunflower_time/presentation/child/state/app_usage_controller.dart';
+// 许愿树等级权威源（A-T03 冻结层）：本文件只读它、绝不修改该文件。
+import 'package:sunflower_time/presentation/child/state/wish_state.dart'
+    show currentFocusLevelProvider;
 
 /// SharedPreferences 实例（main 初始化后 override 注入，见 main.dart）。
 final sharedPreferencesProvider = Provider<SharedPreferences>(
@@ -584,8 +587,27 @@ final wishTaskRepositoryProvider = Provider<WishTaskRepository>(
   (ref) => ref.watch(taskRepositoryProvider) as WishTaskRepository,
 );
 
-/// 当前专注等级注入位（A-T03 的 `currentFocusLevelProvider` 将复用同一取值）。
-final wishFocusLevelProvider = StateProvider<int>((ref) => 0);
+/// 切孩子时让权威等级 provider 重算（A-T03 的 `wish_state.dart` 是冻结接线层，
+/// 不能在其中加 `childProfileRevisionProvider` watch；改由 DI 侧监听触发）。
+///
+/// `ref.listen` 只在 build 注册、回调在变更时执行 ⇒ 不在 UI build 期间写状态。
+final wishFocusLevelChildSwitchBridgeProvider = Provider<void>((ref) {
+  ref.listen<int>(childProfileRevisionProvider, (_, __) {
+    ref.invalidate(currentFocusLevelProvider);
+  });
+});
+
+/// 专注等级**同步读口**（供纯 Dart 领域层的 `int Function() focusLevelOf` 读取）。
+///
+/// 🔴 不再是一个永远没人写的 `StateProvider<int>`（那是「Lv7 只能挂 1 个」的根因），
+///    而是直接派生自权威 [currentFocusLevelProvider] 的已结算值。徽标等级
+///    （`wishBadgeProvider.focusLevel`）、徽标额度（`service.currentWishSlotQuota()`）
+///    与提交额度（`createWish` 闸门）三者共用同一个数据源 ⇒ 从构造上保证
+///    「显示额度 == 提交额度」。仓储异常 / 首帧未结算时回退 0（安全兜底）。
+final wishFocusLevelProvider = Provider<int>((ref) {
+  ref.watch(wishFocusLevelChildSwitchBridgeProvider);
+  return ref.watch(currentFocusLevelProvider).valueOrNull ?? 0;
+});
 
 /// 档位布尔翻译（read 不 watch：权益切换不重建领域服务）。
 final wishPremiumProvider = Provider<bool>(

@@ -3444,6 +3444,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Guides, release notes and privacy policy';
 
   @override
+  String get parent_settings_icp_filing_title => 'App filing number';
+
+  @override
+  String get parent_settings_icp_filing_sub =>
+      'ICP Filing No. 冀ICP备2026053142号-1A';
+
+  @override
   String parent_settings_contact_mail_subject(String version) {
     return 'Tiny Sunflower feedback v$version';
   }

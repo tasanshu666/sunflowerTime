@@ -3348,6 +3348,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get parent_settings_website_sub => '使用说明、更新记录与隐私政策';
 
   @override
+  String get parent_settings_icp_filing_title => 'APP 备案号';
+
+  @override
+  String get parent_settings_icp_filing_sub => '冀ICP备2026053142号-1A';
+
+  @override
   String parent_settings_contact_mail_subject(String version) {
     return '小小葵番茄钟 反馈 v$version';
   }

@@ -502,7 +502,12 @@ void main() {
       final RegExp cjk = RegExp(r'[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]');
       // 语言名按「用该语言自己写」的通行做法，`shared_lang_zh_name` 在 en 里
       // 本就是「简体中文」（玄参口径），不属于翻译遗漏 ⇒ 白名单排除。
-      const Set<String> allowCjk = <String>{'shared_lang_zh_name'};
+      const Set<String> allowCjk = <String>{
+        'shared_lang_zh_name',
+        // APP 备案号是官方注册标识（不可翻译）：en 环境也须原样展示中文全文，
+        // 否则苹果真机抽查「设置-关于」看到的不是备案原文。
+        'parent_settings_icp_filing_sub',
+      };
       final List<String> offenders = <String>[
         for (final MapEntry<String, dynamic> e in enMap.entries)
           if (!e.key.startsWith('@') &&

@@ -5807,6 +5807,18 @@ abstract class AppLocalizations {
   /// **'使用说明、更新记录与隐私政策'**
   String get parent_settings_website_sub;
 
+  /// No description provided for @parent_settings_icp_filing_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'APP 备案号'**
+  String get parent_settings_icp_filing_title;
+
+  /// No description provided for @parent_settings_icp_filing_sub.
+  ///
+  /// In zh, this message translates to:
+  /// **'冀ICP备2026053142号-1A'**
+  String get parent_settings_icp_filing_sub;
+
   /// No description provided for @parent_settings_contact_mail_subject.
   ///
   /// In zh, this message translates to:

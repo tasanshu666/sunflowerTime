@@ -2727,6 +2727,8 @@
   "parent_settings_contact_sub": "有问题、建议或发现 bug，发邮件给我",
   "parent_settings_website_title": "官方网站",
   "parent_settings_website_sub": "使用说明、更新记录与隐私政策",
+  "parent_settings_icp_filing_title": "APP 备案号",
+  "parent_settings_icp_filing_sub": "冀ICP备2026053142号-1A",
   "parent_settings_contact_mail_subject": "小小葵番茄钟 反馈 v{version}",
   "@parent_settings_contact_mail_subject": {
     "placeholders": {

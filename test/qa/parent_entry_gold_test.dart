@@ -156,6 +156,14 @@ void main() {
     // C85：设置页只剩这一张入口卡（「专注报告」卡已删）→ 连带钉住它不再回流。
     expect(find.text('专注报告'), findsNothing,
         reason: 'C85：「专注报告」入口卡已从设置页删除（报告从「记录」tab 进入）');
+    // 备案号卡入列后列表变长：滚到「删除入口」时分区标题恰好滑出视口顶部，
+    // 回退一小段让标题与删除卡同屏（两者仅隔两张卡，断言语义不变）。
+    await tester.scrollUntilVisible(
+      find.text('数据与隐私'),
+      -100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('数据与隐私'), findsOneWidget,
         reason: 'C85：原「数据入口」分区标题已更名为「数据与隐私」');
 

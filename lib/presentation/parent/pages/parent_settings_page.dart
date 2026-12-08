@@ -520,6 +520,15 @@ class _ParentSettingsPageState extends ConsumerState<ParentSettingsPage> {
           subtitle: Text(l10n.parent_settings_website_sub),
           onTap: _openOfficialWebsite,
         ),
+        // APP 备案号公示（苹果真机抽查「设置-关于」会查，缺失可二次驳回）。
+        // 备案号末尾 A = APP 备案号（不是网站号 `-1`），原文展示、不可改写。
+        // 只读、无跳转（`onTap: null`，与版本行一致）——审核只要求公示，不做链接。
+        _EntryCard(
+          icon: Icons.gavel_outlined,
+          title: l10n.parent_settings_icp_filing_title,
+          subtitle: Text(l10n.parent_settings_icp_filing_sub),
+          onTap: null,
+        ),
         // 🐞 C85 · Debug 专用区：真机预览付费内容（月 / 年报告、热力图、深度报告）。
         // `kDebugMode` 为编译期常量 → release 构建里整段被 tree-shake，
         // 且本分支内的 widget / 文案在 release 包中**完全不存在**（不可见、不可触达）。

@@ -2601,6 +2601,8 @@
   "parent_settings_contact_sub": "Questions, ideas or a bug? Send me an email",
   "parent_settings_website_title": "Official website",
   "parent_settings_website_sub": "Guides, release notes and privacy policy",
+  "parent_settings_icp_filing_title": "App filing number",
+  "parent_settings_icp_filing_sub": "ICP Filing No. 冀ICP备2026053142号-1A",
   "parent_settings_contact_mail_subject": "Tiny Sunflower feedback v{version}",
   "@parent_settings_contact_mail_subject": {
     "placeholders": {

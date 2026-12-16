@@ -1374,3 +1374,14 @@ UPDATE plants SET stage = 0, growth_progress = 0.0, stage_started_at = <unix秒>
 | **测试** | `test/c90/child_avatar_test.dart` ⑥ 改钉「平板恒 3 列 3+3+3+3+3+1 + 条目格 96」；`test/verify/qa_new_species_lotus_blueberry_test.dart` C3 改钉「卡宽 400 / iPad 卡高 ≤660 / 尾行可滚动触达」；QA 新增 `test/qa/qa_shelf_avatar_dual_device_test.dart`（5 条双端受控断言：自适应尺寸 / 列数恒 3 / 内部滚动 / 滑块同 controller `identical()` / 无溢出 / 条目格 = optionWidthOf）。改口径时全仓 grep 绑死旧值的断言一次改齐，防旧测试绑住新布局。 |
 | **复验** | 专项 30/30、全量 **5995/5995 全绿**（基线 5990 + QA 新增 5 条）、analyze **0e/0w/76i**。雨滴文件 md5 全程未动（批次隔离）。 |
 | **状态** | ✅ 代码 + 测试已同步；✅ **玄参双模拟器复测通过**（iPhone ✓ / iPad 三轮定稿「行吧，就这样吧」）；✅ 已授权提交（与 C160 同批，提交号以 `git log --oneline -1` 为准）。 |
+
+## F218 · 🔴 守卫能量豆「实际≥15分钟但完成率<90%」时不发（已修复 · 待真机复测）
+
+| 项 | 内容 |
+|---|---|
+| **发现** | 2026-12-16，玄参真机实测：孩子设专注 20 分钟、实际做 16 分钟手动退出进入阳光结算，阳光按实际时长正常到账，**但守卫「15 分钟一颗能量豆」没有发放**。 |
+| **根因（1 项）** | `guard_service.dart::_creditAndReadEnergy` 用 `isValidFocusSession(session)` 判定发豆资格，该口径 = 实际≥15 分钟**且**完成率≥`kCompletionRateThreshold`(90%)。本次 16/20 = 80% < 90% ⇒ 判为无效专注 ⇒ 不入账 ⇒ 不发豆；而阳光结算走「按实际时长计费」口径所以正常。对照 `guard_voucher.dart` 的 focusMeal 券、`task_checkin_service.dart` 完美日均只看「≥15 分钟」，发豆口径明显写严。详见裁定表 **C161**。 |
+| **修法** | 🔴 玄参拍板：能量豆只看**实际专注 ≥ 15 分钟**，不看完成率。新增私有判定 `_isEnergyEligible(FocusSession s) => s.actualFocusMin >= kValidFocusMinutes`，`_creditAndReadEnergy` 内一行替换；幂等去重（`creditedSessionIds`）、每日上限钳制、7 天回看、自然日 dayKey 全部未动。🔴 **未改** `focus_validity.dart` 的 `isValidFocusSession` 本体——它是 WFD/有效专注口径，另有内联重复实现（focus_report / plant_growth / task_checkin / focus_local_repository / settle_page），动了会大面积回归。 |
+| **测试** | `test/guard/guard_energy_persistence_test.dart` 就近补 2 条：① 设 20 实际 16（80%）→ 发 1 颗 + 账本含该 id + 重复读仍 1（幂等）；② 实际 14 不发 / 恰好 15（75%）发且只有该条入账。`seedFocus` 增 `plannedMin`/`actualFocusMin` 可选参，默认值保持原 3 处调用零改动。断言全写死字面量，非同源假绿。 |
+| **复验** | 工程师定向 3/3 绿 + 全量 **6003 绿 / 1 红**；QA 独立复验 **IS_PASS: YES**：改动范围审计 PASS（focus_validity.dart 零 diff、未碰 iOS/支付、其余内联实现全未动）、定向守卫 3/3、公共判定 17/17、analyze 0e/0w/76i。唯一红项 `qa_wish_shelf_test.dart`「数据层/ARB/schemaVersion 零 diff」是上批「愿望展示架」遗留守卫（硬要求 `lib/domain` 零改动），本次必须改该目录 ⇒ 结构性冲突、非功能回归，commit 后自动转绿。 |
+| **状态** | ✅ 代码 + 测试 + 文档已同步；⏳ **待玄参真机复测**（设 20 分钟、16 分钟退出应发 1 颗豆）；✅ 已授权提交（提交号以 `git log --oneline -1` 为准）。 |

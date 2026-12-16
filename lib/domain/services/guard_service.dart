@@ -410,7 +410,17 @@ class GuardService {
   /// 余额回看窗口：防止孩子攒完能量当天没打开 App 而漏入账。
   static const int kEnergyCreditLookbackDays = 7;
 
-  /// 把最近 [kEnergyCreditLookbackDays] 天尚未入账的有效专注计入持久余额。
+  /// 守卫能量豆的入账门槛：**只看实际专注时长 ≥ [kValidFocusMinutes]（15 分钟）**。
+  ///
+  /// 🔴 刻意**不等于** [isValidFocusSession]：后者是「有效专注 / WFD」口径，
+  /// 还额外要求完成率 ≥ `kCompletionRateThreshold`（90%）。能量豆按**实际专注
+  /// 时长**发（与阳光结算按实际时长计费一致）：孩子设 20 分钟、实际专注 16 分钟
+  /// 后手动退出（80%），仍应拿到这一颗豆；自由专注（`plannedMin == 0`）同样只看
+  /// 时长。完成率门槛只用于有效专注 / WFD 统计，不能吞掉已专注够时长的能量豆。
+  bool _isEnergyEligible(FocusSession session) =>
+      session.actualFocusMin >= kValidFocusMinutes;
+
+  /// 把最近 [kEnergyCreditLookbackDays] 天尚未入账的达标专注计入持久余额。
   ///
   /// 幂等真源 = [GuardEnergy.creditedSessionIds]：同一 session id 重复调用
   /// 只入账一次。上限钳制只向上补、不向下削减既有余额（权益降级不吞能量）。
@@ -431,7 +441,7 @@ class GuardService {
       final List<FocusSession> sessions = await _focus.sessionsOfDay(key);
       for (final FocusSession session in sessions) {
         if (creditedIds.contains(session.id)) continue;
-        if (!isValidFocusSession(session)) continue;
+        if (!_isEnergyEligible(session)) continue;
         fresh.add(session);
         creditedIds.add(session.id);
       }

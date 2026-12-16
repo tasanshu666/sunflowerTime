@@ -65,14 +65,16 @@ void main() {
     ProviderContainer container, {
     required String id,
     required DateTime start,
+    int plannedMin = 0,
+    double actualFocusMin = 25,
   }) async {
     await container.read(focusRepositoryProvider).saveSession(
           FocusSession(
             id: id,
             start: start,
-            end: start.add(const Duration(minutes: 25)),
-            plannedMin: 0,
-            actualFocusMin: 25,
+            end: start.add(Duration(minutes: actualFocusMin.round())),
+            plannedMin: plannedMin,
+            actualFocusMin: actualFocusMin,
             status: FocusStatus.completed,
             sunlightEarned: 0,
             createdAt: start,
@@ -149,5 +151,61 @@ void main() {
         GuardEnergyPrefsStore(env.sp);
     expect((await store.read(childId)).balance, 1,
         reason: '余额真的落在独立 prefs 键上');
+  });
+
+  testWidgets('设 20 分钟实际 16 分钟手动退出（80%）仍发 1 颗能量豆',
+      (WidgetTester tester) async {
+    final ({ProviderContainer container, GuardService guard, SharedPreferences sp})
+        env = await boot();
+    final ProviderContainer container = env.container;
+    final GuardService guard = env.guard;
+
+    await seedFocus(
+      container,
+      id: 'f_short_of_plan',
+      start: DateTime(2026, 11, 20, 8, 0),
+      plannedMin: 20,
+      actualFocusMin: 16,
+    );
+
+    expect(await guard.energyAvailable(now: today), 1,
+        reason: '16/20 = 80% 未达完成率门槛，但实际专注 ≥ 15 分钟 ⇒ 发 1 颗');
+    final GuardEnergyPrefsStore store = GuardEnergyPrefsStore(env.sp);
+    final GuardEnergy energy = await store.read(childId);
+    expect(energy.creditedSessionIds, <String>{'f_short_of_plan'},
+        reason: '该会话已入账（幂等键为 session id）');
+    // 重复读取也不得二次入账。
+    expect(await guard.energyAvailable(now: today), 1,
+        reason: '重复读取保持幂等，仍为 1 颗');
+  });
+
+  testWidgets('实际专注 < 15 分钟不发豆；恰好 15 分钟即使完成率不足也发豆',
+      (WidgetTester tester) async {
+    final ({ProviderContainer container, GuardService guard, SharedPreferences sp})
+        env = await boot();
+    final ProviderContainer container = env.container;
+    final GuardService guard = env.guard;
+
+    await seedFocus(
+      container,
+      id: 'f_below_15',
+      start: DateTime(2026, 11, 20, 8, 0),
+      plannedMin: 20,
+      actualFocusMin: 14,
+    );
+    await seedFocus(
+      container,
+      id: 'f_exactly_15',
+      start: DateTime(2026, 11, 20, 9, 0),
+      plannedMin: 20,
+      actualFocusMin: 15,
+    );
+
+    expect(await guard.energyAvailable(now: today), 1,
+        reason: '14 分钟不发；恰好 15 分钟（75%）发 1 颗');
+    final GuardEnergyPrefsStore store = GuardEnergyPrefsStore(env.sp);
+    final GuardEnergy energy = await store.read(childId);
+    expect(energy.creditedSessionIds, <String>{'f_exactly_15'},
+        reason: '不足 15 分钟的会话不得入账');
   });
 }

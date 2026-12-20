@@ -20,6 +20,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart' show AudioPlayer, ProcessingState;
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
 
 import 'package:sunflower_time/platform/audio_service.dart';
@@ -129,6 +130,62 @@ class _LoadRecPlatform extends JustAudioPlatform {
   Future<DisposeAllPlayersResponse> disposeAllPlayers(
           DisposeAllPlayersRequest request) async =>
       DisposeAllPlayersResponse.fromMap(<dynamic, dynamic>{});
+}
+
+/// 可控假播放器（F203 连点修复 · 行为级）：继承 [AudioPlayer] 但把一切会触达原生
+/// 平台的方法替换为**立即完成的内存操作**并逐次记录，令 headless 测试也能精确断言
+/// 「并发挑槽」与「同路径 setAsset 去重」。
+///
+/// [playing] 恒为 false：使前后两次调用复用同一槽，便于断言第二次跳过 setAsset。
+class _SfxPoolFakePlayer extends AudioPlayer {
+  _SfxPoolFakePlayer(this.calls) : _id = _nextId++;
+
+  static int _nextId = 0;
+  final int _id;
+  final List<String> calls;
+
+  @override
+  bool get playing => false;
+
+  @override
+  ProcessingState get processingState => ProcessingState.ready;
+
+  @override
+  Future<void> stop() async {
+    calls.add('stop:$_id');
+  }
+
+  @override
+  Future<Duration?> setAsset(
+    String assetPath, {
+    String? package,
+    bool preload = true,
+    Duration? initialPosition,
+    dynamic tag,
+  }) async {
+    calls.add('setAsset:$_id:$assetPath');
+    return Duration.zero;
+  }
+
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {
+    calls.add('seek:$_id');
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    calls.add('setVolume:$_id');
+  }
+
+  @override
+  Future<void> play() async {
+    calls.add('play:$_id');
+  }
+
+  @override
+  Future<void> dispose() async {
+    calls.add('dispose:$_id');
+  }
 }
 
 void main() {
@@ -266,6 +323,64 @@ void main() {
         ),
         returnsNormally,
       );
+    });
+
+    test('挑槽策略：预留位计入 busy 后，并发不会重复挑中同一槽', () {
+      // 模拟第一路已同步占位：busy[0]=true（reserved），其余空闲。
+      expect(
+        AudioService.pickSfxPoolSlot(
+          busy: <bool>[true, false, false, false],
+          cursor: 0,
+        ),
+        1,
+        reason: 'reserved 槽必须计入 busy，第二路落到下一个空闲槽',
+      );
+    });
+  });
+
+  // ── F203 连点修复 · 行为级（可注入假播放器）───────────────────────────────
+  group('F203 · 叠加池并发修复（假播放器 · 行为级）', () {
+    late List<String> calls;
+    late AudioService svc;
+
+    setUpAll(() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      // 假播放器已覆盖所有平台方法；此处仅满足 AudioPlayer 构造期的惰性平台初始化。
+      JustAudioPlatform.instance = _LoadRecPlatform();
+    });
+
+    setUp(() {
+      calls = <String>[];
+      svc = AudioService(playerFactory: () => _SfxPoolFakePlayer(calls));
+    });
+
+    tearDown(() async {
+      await svc.dispose();
+    });
+
+    test('两个并发 _playSfxOverlap 不挑同一槽（同步占位消除竞态）', () async {
+      final List<int> idxs = await Future.wait<int>(<Future<int>>[
+        svc.playSfxOverlapForTest('assets/audio/sfx/guard_attack.mp3'),
+        svc.playSfxOverlapForTest('assets/audio/sfx/guard_hit.mp3'),
+      ]);
+      expect(idxs[0], isNot(idxs[1]),
+          reason: '并发两路必须落在两个不同槽，否则后一支 stop 会打断前一支在途 setAsset');
+    });
+
+    test('同路径第二次起播不再 setAsset（直接 seek→play）', () async {
+      const String path = 'assets/audio/sfx/guard_attack.mp3';
+      final int first = await svc.playSfxOverlapForTest(path);
+      final int second = await svc.playSfxOverlapForTest(path);
+      expect(first, second, reason: '假播放器恒空闲 ⇒ 两次复用同一槽');
+      expect(
+        calls
+            .where((String e) => e.startsWith('setAsset:') && e.endsWith(path))
+            .length,
+        1,
+        reason: '同路径第二次必须跳过 setAsset，避免 stop 打断在途加载',
+      );
+      expect(calls.where((String e) => e.startsWith('play:')).length, 2,
+          reason: '两次都实际起播（跳过 setAsset 不等于跳过播放）');
     });
   });
 

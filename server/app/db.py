@@ -29,7 +29,9 @@ CREATE TABLE IF NOT EXISTS orders (
   serial          INTEGER,
   created_at      TEXT NOT NULL,
   paid_at         TEXT,
-  issued_at       TEXT
+  issued_at       TEXT,
+  refunded_at     TEXT,
+  refund_fee      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_trade  ON orders(alipay_trade_no);
@@ -39,10 +41,43 @@ CREATE TABLE IF NOT EXISTS code_pool (
   code         TEXT NOT NULL UNIQUE,
   status       TEXT NOT NULL,
   out_trade_no TEXT,
-  issued_at    TEXT
+  issued_at    TEXT,
+  revoked_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_pool_status ON code_pool(status);
+CREATE INDEX IF NOT EXISTS idx_pool_order  ON code_pool(out_trade_no);
+
+-- 退款事件流水：notify_id 主键 = 支付宝通知防重放；重放插入被忽略，不重复吊销。
+CREATE TABLE IF NOT EXISTS refund_events (
+  notify_id     TEXT PRIMARY KEY,
+  out_trade_no  TEXT,
+  trade_no      TEXT,
+  trade_status  TEXT,
+  refund_fee    TEXT,
+  gmt_refund    TEXT,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_refund_order ON refund_events(out_trade_no);
 """
+
+# 老库幂等迁移：(table, column, SQLite column declaration)。
+# 已有库只缺列时不重建表，避免碰历史票据与码池数据。
+_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    ("orders", "refunded_at", "TEXT"),
+    ("orders", "refund_fee", "TEXT"),
+    ("code_pool", "revoked_at", "TEXT"),
+)
+
+
+def _ensure_columns(conn: sqlite3.Connection) -> None:
+    """Add columns introduced after the initial schema, idempotently."""
+    for table, column, declaration in _MIGRATIONS:
+        existing = {
+            str(row["name"])
+            for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
 
 
 def default_db_path() -> Path:
@@ -72,6 +107,7 @@ def init_db(path: str | Path | None = None) -> None:
     """Create schema if missing. Safe to call repeatedly."""
     with get_conn(path) as conn:
         conn.executescript(SCHEMA_SQL)
+        _ensure_columns(conn)
 
 
 @contextmanager
@@ -104,3 +140,12 @@ def transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 def utc_now() -> str:
     """Return a sortable UTC timestamp in ISO-8601 ``Z`` form."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def utc_now_micro() -> str:
+    """Return a microsecond-precision UTC timestamp for incremental cursors.
+
+    All revoked-list cursors use the same format, so string comparison in
+    SQLite preserves chronological order without parsing dates.
+    """
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")

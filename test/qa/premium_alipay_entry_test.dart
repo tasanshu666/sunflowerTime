@@ -118,7 +118,8 @@ void main() {
     alipayEntryEnabledResolver = defaultAlipayEntryEnabled;
   });
 
-  ({ProviderContainer container, _FakeRepo repo, _FakePending pending}) buildEnv({
+  ({ProviderContainer container, _FakeRepo repo, _FakePending pending})
+      buildEnv({
     List<RedeemData> redeems = const <RedeemData>[
       RedeemData(
         status: RedeemStatus.issued,
@@ -139,6 +140,9 @@ void main() {
       pending: pending,
       bridge: _FakeBridge(payStatus),
       activator: _FakeActivator(repo),
+      // 补单 fixture 的 createdAt 写死在 2026-11-28 09:00，必须注入 TTL 内的同日时钟
+      // （09:05，距创建 5 分钟 < 900s），否则随真实日期推移必然判 expired（时间炸弹）。
+      clock: () => DateTime.utc(2026, 11, 28, 9, 5),
       delay: (Duration d) async {},
     );
     final ProviderContainer container = ProviderContainer(overrides: <Override>[
@@ -149,7 +153,8 @@ void main() {
     return (container: container, repo: repo, pending: pending);
   }
 
-  Future<void> pumpPage(WidgetTester tester, ProviderContainer container) async {
+  Future<void> pumpPage(
+      WidgetTester tester, ProviderContainer container) async {
     tester.view.physicalSize = const Size(400, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -162,8 +167,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Android：主按钮为支付宝购买，激活码降为次级，无恢复购买',
-      (WidgetTester tester) async {
+  testWidgets('Android：主按钮为支付宝购买，激活码降为次级，无恢复购买', (WidgetTester tester) async {
     final env = buildEnv();
     await pumpPage(tester, env.container);
 
@@ -206,9 +210,11 @@ void main() {
   testWidgets('Android：202 pending 轮询上限 → 按钮禁用 + 已支付待发码文案',
       (WidgetTester tester) async {
     final env = buildEnv(
-      redeems: List<RedeemData>.filled(12, const RedeemData(
-        status: RedeemStatus.pending,
-      )),
+      redeems: List<RedeemData>.filled(
+          12,
+          const RedeemData(
+            status: RedeemStatus.pending,
+          )),
     );
     await pumpPage(tester, env.container);
     await tester.tap(find.byKey(kPremiumMainButtonKey));

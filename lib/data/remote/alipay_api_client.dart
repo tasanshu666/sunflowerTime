@@ -22,11 +22,13 @@ import 'package:sunflower_time/domain/services/alipay_unlock_controller.dart'
         CreateOrderData,
         RedeemData,
         RedeemStatus;
+import 'package:sunflower_time/domain/services/revocation_sync_service.dart'
+    show RevokedSerialSnapshot, RevokedSerialSource;
 
 /// `AlipayApi` 的 HTTP 实现。
 ///
 /// [client] 可注入（`package:http/testing.dart` 的 `MockClient`）⇒ 单测零真实网络。
-class AlipayApiClient implements AlipayApi {
+class AlipayApiClient implements AlipayApi, RevokedSerialSource {
   AlipayApiClient({
     http.Client? client,
     String baseUrl = kAlipayApiBaseUrl,
@@ -148,6 +150,48 @@ class AlipayApiClient implements AlipayApi {
       return const RedeemData(
         error: AlipayFailure(code: AlipayErrorCode.networkError),
       );
+    }
+  }
+
+  /// `GET /v1/redeem/revoked`：增量拉取已吊销 serial（best-effort）。
+  ///
+  /// 🔴 与下单 / 领取不同：这里**任何**失败（网络 / 超时 / HTTP 错误 / 脏 JSON /
+  /// 字段类型不对）都收敛成 `ok:false` 的空快照，由同步器整体跳过；
+  /// 绝不能把失败当成「名单为空」去影响本地权益。
+  @override
+  Future<RevokedSerialSnapshot> fetchRevokedSerials({String? since}) async {
+    try {
+      final Uri uri = Uri.parse('$_baseUrl$kAlipayRevokedSerialsPath').replace(
+        queryParameters: <String, String>{
+          if (since != null && since.isNotEmpty) 'since': since,
+        },
+      );
+      final http.Response response =
+          await _http.get(uri, headers: const <String, String>{
+        'Accept': 'application/json',
+      }).timeout(_timeout);
+
+      final _Envelope envelope = _parseEnvelope(response);
+      if (!envelope.ok) {
+        return const RevokedSerialSnapshot(ok: false);
+      }
+      final Map<String, dynamic> data = envelope.data ?? <String, dynamic>{};
+      final Object? rawSerials = data['serials'];
+      if (rawSerials is! List) {
+        return const RevokedSerialSnapshot(ok: false);
+      }
+      final Set<int> serials = <int>{};
+      for (final Object? value in rawSerials) {
+        final int? serial = _intOf(value);
+        if (serial != null) serials.add(serial);
+      }
+      return RevokedSerialSnapshot(
+        ok: true,
+        serials: serials,
+        serverTime: _stringOf(data['server_time']),
+      );
+    } catch (_) {
+      return const RevokedSerialSnapshot(ok: false);
     }
   }
 

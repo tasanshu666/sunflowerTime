@@ -540,3 +540,252 @@ def test_real_sandbox_notify_signature_excludes_sign_type():
     # 篡改 sign_type（业务校验）与 total_amount（验签）都应被拒绝。
     assert alipay.verify_notify(dict(params, sign_type="HMAC-SHA256"), settings) is False
     assert alipay.verify_notify(dict(params, total_amount="0.01"), settings) is False
+
+
+# ---------------------------------------------------------------------------
+# 全额退款 / 吊销（追加契约；上方 19 项一字未改）
+# ---------------------------------------------------------------------------
+def refund_notify(test_client: TestClient, out_trade_no: str, **overrides):
+    """POST a full-refund notify; ``refund_fee=None`` omits the field entirely."""
+    payload = {
+        "app_id": "app-id-test",
+        "out_trade_no": out_trade_no,
+        "trade_no": f"ALIPAY-{out_trade_no}",
+        "trade_status": "TRADE_CLOSED",
+        "total_amount": "49.90",
+        "seller_id": "seller-id-test",
+        "refund_fee": "49.90",
+        "gmt_refund": "2026-11-27 10:00:00",
+        "notify_id": f"REFUND-{out_trade_no}",
+        "sign_type": "RSA2",
+        "sign": "stub-signature",
+    }
+    payload.update(overrides)
+    clean = {key: value for key, value in payload.items() if value is not None}
+    return test_client.post("/v1/alipay/notify", data=clean)
+
+
+def test_full_refund_revokes_code_and_redeem_returns_unpaid(client):
+    test_client, _, settings, _ = client
+    created = create_order(test_client).json()["data"]
+    no = created["out_trade_no"]
+    assert notify(test_client, no).text == "success"
+    issued = redeem(test_client, no, created["claim_token"]).json()["data"]
+    serial = issued["serial"]
+
+    response = refund_notify(test_client, no)
+    assert response.status_code == 200
+    assert response.text == "success"
+
+    with db.connection(settings.database_path) as conn:
+        code = conn.execute(
+            "SELECT status, revoked_at FROM code_pool WHERE serial=?", (serial,)
+        ).fetchone()
+        order = conn.execute(
+            "SELECT status, refunded_at, refund_fee FROM orders WHERE out_trade_no=?",
+            (no,),
+        ).fetchone()
+        event = conn.execute(
+            "SELECT * FROM refund_events WHERE out_trade_no=?", (no,)
+        ).fetchone()
+    assert code["status"] == "revoked"
+    assert code["revoked_at"]
+    assert order["status"] == "refunded"
+    assert order["refunded_at"]
+    assert order["refund_fee"] == "49.90"
+    assert event is not None
+
+    claim = redeem(test_client, no, created["claim_token"])
+    assert claim.status_code == 200
+    assert claim.json()["data"] == {"status": "unpaid", "reason": "refunded"}
+    with db.connection(settings.database_path) as conn:
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM code_pool WHERE status='revoked'"
+            ).fetchone()[0]
+            == 1
+        )
+
+
+def test_timeout_close_without_refund_fee_does_not_revoke(client):
+    test_client, _, settings, _ = client
+    created = create_order(test_client).json()["data"]
+    no = created["out_trade_no"]
+    assert notify(test_client, no).text == "success"
+    issued = redeem(test_client, no, created["claim_token"]).json()["data"]
+
+    response = refund_notify(test_client, no, refund_fee=None)
+    assert response.text == "failure"  # 仍是旧口径：TRADE_CLOSED 无退款金额
+
+    with db.connection(settings.database_path) as conn:
+        code = conn.execute(
+            "SELECT status, revoked_at FROM code_pool WHERE serial=?",
+            (issued["serial"],),
+        ).fetchone()
+        order = conn.execute(
+            "SELECT status FROM orders WHERE out_trade_no=?", (no,)
+        ).fetchone()
+        assert conn.execute("SELECT COUNT(*) FROM refund_events").fetchone()[0] == 0
+    assert code["status"] == "issued"
+    assert code["revoked_at"] is None
+    assert order["status"] in ("paid", "issued")
+
+
+def test_refund_replay_is_idempotent(client):
+    test_client, _, settings, _ = client
+    created = create_order(test_client).json()["data"]
+    no = created["out_trade_no"]
+    assert notify(test_client, no).text == "success"
+
+    first = refund_notify(test_client, no, notify_id="REPLAY-SAME")
+    second = refund_notify(
+        test_client, no, notify_id="REPLAY-SAME", refund_fee="99.99"
+    )
+    assert first.text == second.text == "success"
+
+    with db.connection(settings.database_path) as conn:
+        events = conn.execute(
+            "SELECT * FROM refund_events WHERE notify_id='REPLAY-SAME'"
+        ).fetchall()
+        order = conn.execute(
+            "SELECT refund_fee FROM orders WHERE out_trade_no=?", (no,)
+        ).fetchone()
+    assert len(events) == 1
+    assert events[0]["refund_fee"] == "49.90"  # first write wins
+    assert order["refund_fee"] == "49.90"
+
+
+def test_refund_with_bad_signature_does_not_write(client, monkeypatch):
+    test_client, _, settings, _ = client
+    created = create_order(test_client).json()["data"]
+    no = created["out_trade_no"]
+    assert notify(test_client, no).text == "success"
+    issued = redeem(test_client, no, created["claim_token"]).json()["data"]
+
+    # 支付回调验签正常，随后这笔退款通知的签名被篡改。
+    monkeypatch.setitem(main.app.dependency_overrides, main.verify_notify, lambda: False)
+    response = refund_notify(test_client, no)
+    assert response.text == "failure"
+
+    with db.connection(settings.database_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM refund_events").fetchone()[0] == 0
+        code = conn.execute(
+            "SELECT status FROM code_pool WHERE serial=?", (issued["serial"],)
+        ).fetchone()
+        order = conn.execute(
+            "SELECT status FROM orders WHERE out_trade_no=?", (no,)
+        ).fetchone()
+    assert code["status"] == "issued"
+    assert order["status"] in ("paid", "issued")
+
+
+def test_refunded_order_redeem_returns_unpaid_even_without_code(client):
+    test_client, _, settings, _ = client
+    created = create_order(test_client).json()["data"]
+    no = created["out_trade_no"]
+    assert notify(test_client, no).text == "success"
+    assert refund_notify(test_client, no).text == "success"
+
+    claim = redeem(test_client, no, created["claim_token"])
+    assert claim.status_code == 200
+    assert claim.json()["data"] == {"status": "unpaid", "reason": "refunded"}
+    assert pool.pool_status(settings.database_path)["issued"] == 0
+
+
+def test_revoked_list_exposes_only_serials_and_supports_cursor(client):
+    test_client, _, settings, _ = client
+    first = create_order(test_client).json()["data"]
+    second = create_order(test_client, device_hash="device-2").json()["data"]
+
+    assert notify(test_client, first["out_trade_no"]).text == "success"
+    first_code = redeem(
+        test_client, first["out_trade_no"], first["claim_token"]
+    ).json()["data"]
+    assert refund_notify(test_client, first["out_trade_no"]).text == "success"
+
+    snapshot = test_client.get("/v1/redeem/revoked").json()["data"]
+    assert set(snapshot) == {"serials", "server_time"}
+    assert first_code["serial"] in snapshot["serials"]
+    assert all(isinstance(value, int) for value in snapshot["serials"])
+    assert "code" not in snapshot
+    assert "claim_token" not in snapshot
+    assert "out_trade_no" not in snapshot
+
+    assert notify(test_client, second["out_trade_no"]).text == "success"
+    second_code = redeem(
+        test_client, second["out_trade_no"], second["claim_token"]
+    ).json()["data"]
+    assert refund_notify(test_client, second["out_trade_no"]).text == "success"
+
+    incremental = test_client.get(
+        "/v1/redeem/revoked", params={"since": snapshot["server_time"]}
+    ).json()["data"]
+    assert second_code["serial"] in incremental["serials"]
+
+
+def test_refund_matches_order_by_trade_no_fallback(client):
+    test_client, _, settings, _ = client
+    created = create_order(test_client).json()["data"]
+    no = created["out_trade_no"]
+    assert notify(test_client, no, trade_no="TRADE-BACKUP").text == "success"
+    issued = redeem(test_client, no, created["claim_token"]).json()["data"]
+
+    response = refund_notify(
+        test_client,
+        "SF999999UNKNOWN",
+        trade_no="TRADE-BACKUP",
+        notify_id="REFUND-BY-TRADE",
+    )
+    assert response.text == "success"
+
+    with db.connection(settings.database_path) as conn:
+        code = conn.execute(
+            "SELECT status FROM code_pool WHERE serial=?", (issued["serial"],)
+        ).fetchone()
+        order = conn.execute(
+            "SELECT status FROM orders WHERE out_trade_no=?", (no,)
+        ).fetchone()
+    assert code["status"] == "revoked"
+    assert order["status"] == "refunded"
+
+
+def test_admin_manual_revoke(client):
+    test_client, _, settings, _ = client
+    created = create_order(test_client).json()["data"]
+    no = created["out_trade_no"]
+    assert notify(test_client, no).text == "success"
+    issued = redeem(test_client, no, created["claim_token"]).json()["data"]
+
+    response = test_client.post(
+        "/admin/revoke",
+        data={"out_trade_no": no, "token": "admin-token-test"},
+    )
+    assert response.status_code == 200
+    assert "吊销成功" in response.text
+
+    with db.connection(settings.database_path) as conn:
+        code = conn.execute(
+            "SELECT status FROM code_pool WHERE serial=?", (issued["serial"],)
+        ).fetchone()
+        order = conn.execute(
+            "SELECT status FROM orders WHERE out_trade_no=?", (no,)
+        ).fetchone()
+        events = conn.execute(
+            "SELECT trade_status FROM refund_events WHERE out_trade_no=?", (no,)
+        ).fetchall()
+    assert code["status"] == "revoked"
+    assert order["status"] == "refunded"
+    assert [event["trade_status"] for event in events] == ["MANUAL_REVOKE"]
+    assert redeem(test_client, no, created["claim_token"]).json()["data"] == {
+        "status": "unpaid",
+        "reason": "refunded",
+    }
+
+
+def test_admin_revoke_requires_token(client):
+    test_client, _, _, _ = client
+    response = test_client.post(
+        "/admin/revoke",
+        data={"out_trade_no": "SF261125AAAAAAAAA", "token": "wrong-token"},
+    )
+    assert response.status_code == 403

@@ -20,6 +20,11 @@ const String kAlipayCreateOrderPath = '/v1/order/create';
 /// 领取 / 状态查询路径（`GET /v1/order/redeem`，main.py 实读）。
 const String kAlipayRedeemPath = '/v1/order/redeem';
 
+/// 增量吊销名单路径（`GET /v1/redeem/revoked`，main.py 实读）。
+///
+/// 服务端只返回 serial + server_time，**不含**激活码 / 订单号 / 领取凭据。
+const String kAlipayRevokedSerialsPath = '/v1/redeem/revoked';
+
 /// 单次 HTTP 请求的总超时（连接 / 读取统一上限；网络异常内部码 NETWORK_ERROR）。
 const Duration kAlipayRequestTimeout = Duration(seconds: 15);
 

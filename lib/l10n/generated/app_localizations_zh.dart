@@ -4548,4 +4548,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get parent_wish_reject => '驳回';
+
+  @override
+  String get premium_revoked_dialog_title => '权益已撤销';
+
+  @override
+  String get premium_revoked_dialog_body =>
+      '该订单已全额退款，对应激活码已被吊销。为保护付费内容，本地权益票据将被清除，App 会回到免费档。如有疑问请查看购买页的退款说明。';
+
+  @override
+  String get premium_revoked_dialog_confirm => '我知道了';
 }

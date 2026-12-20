@@ -43,6 +43,18 @@ def _as_int(value: str | None, default: int) -> int:
         raise ValueError(f"配置项需要整数，实际收到 {raw!r}") from exc
 
 
+def _as_bool(value: str | None, default: bool) -> bool:
+    """Parse a boolean environment value, falling back on a default."""
+    raw = _clean(value).lower()
+    if not raw:
+        return default
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    raise ValueError(f"配置项需要布尔值，实际收到 {raw!r}")
+
+
 @dataclass
 class Settings:
     """Immutable-by-convention runtime settings.
@@ -71,6 +83,12 @@ class Settings:
     redeem_rate_window_seconds: int = 60
     redeem_rate_max: int = 10
     amount: str = AMOUNT
+    # 预留开关：当前业务口径是「原则不退款，要退就全额退」，故 refund handler
+    # 只处理 TRADE_CLOSED + refund_fee 的全额退款；部分退款永不吊销。
+    revoke_on_partial_refund: bool = True
+    # GET /v1/redeem/revoked 的按 IP 限流（默认值不影响既有接口）。
+    revoked_rate_window_seconds: int = 60
+    revoked_rate_max: int = 10
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -111,6 +129,13 @@ class Settings:
             redeem_rate_window_seconds=_as_int(source.get("REDEEM_RATE_WINDOW_SECONDS"), 60),
             redeem_rate_max=_as_int(source.get("REDEEM_RATE_MAX"), 10),
             amount=AMOUNT,
+            revoke_on_partial_refund=_as_bool(
+                source.get("REVOKE_ON_PARTIAL_REFUND"), True
+            ),
+            revoked_rate_window_seconds=_as_int(
+                source.get("REVOKED_RATE_WINDOW_SECONDS"), 60
+            ),
+            revoked_rate_max=_as_int(source.get("REVOKED_RATE_MAX"), 10),
         )
 
     @property

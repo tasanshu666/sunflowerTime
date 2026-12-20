@@ -13,6 +13,8 @@ import 'package:test/test.dart';
 import 'package:sunflower_time/core/constants/alipay_endpoints.dart';
 import 'package:sunflower_time/data/remote/alipay_api_client.dart';
 import 'package:sunflower_time/domain/services/alipay_unlock_controller.dart';
+import 'package:sunflower_time/domain/services/revocation_sync_service.dart'
+    show RevokedSerialSnapshot;
 
 const String _base = 'https://api.example.test';
 
@@ -37,16 +39,19 @@ void main() {
       http.Request? captured;
       final MockClient client = MockClient((http.Request request) async {
         captured = request;
-        return _json(200, <String, dynamic>{
-          'ok': true,
-          'data': <String, dynamic>{
-            'out_trade_no': 'SF261126WH00101',
-            'claim_token': 'a' * 32,
-            'order_string': 'app_id=...&sign=...',
-            'amount': '49.90',
-            'expires_in': 900,
-          },
-        }, requestId: 'rid-create');
+        return _json(
+            200,
+            <String, dynamic>{
+              'ok': true,
+              'data': <String, dynamic>{
+                'out_trade_no': 'SF261126WH00101',
+                'claim_token': 'a' * 32,
+                'order_string': 'app_id=...&sign=...',
+                'amount': '49.90',
+                'expires_in': 900,
+              },
+            },
+            requestId: 'rid-create');
       });
       final CreateOrderData data = await AlipayApiClient(
         client: client,
@@ -79,16 +84,17 @@ void main() {
     });
 
     test('503 POOL_EXHAUSTED 映射为错误对象（不抛）', () async {
-      final MockClient client = MockClient((http.Request request) async => _json(
-            503,
-            <String, dynamic>{
-              'ok': false,
-              'error': 'POOL_EXHAUSTED',
-              // http.Response 构造器固定按 latin1 编码 body，测试夹具保持 ASCII。
-              'message': 'pool exhausted',
-            },
-            requestId: 'rid-503',
-          ));
+      final MockClient client =
+          MockClient((http.Request request) async => _json(
+                503,
+                <String, dynamic>{
+                  'ok': false,
+                  'error': 'POOL_EXHAUSTED',
+                  // http.Response 构造器固定按 latin1 编码 body，测试夹具保持 ASCII。
+                  'message': 'pool exhausted',
+                },
+                requestId: 'rid-503',
+              ));
       final CreateOrderData data = await AlipayApiClient(
         client: client,
         baseUrl: _base,
@@ -104,8 +110,8 @@ void main() {
     });
 
     test('网络异常 → NETWORK_ERROR，不裸抛', () async {
-      final MockClient client =
-          MockClient((http.Request request) async => throw StateError('offline'));
+      final MockClient client = MockClient(
+          (http.Request request) async => throw StateError('offline'));
       final CreateOrderData data = await AlipayApiClient(
         client: client,
         baseUrl: _base,
@@ -232,12 +238,15 @@ void main() {
     });
 
     test('X-Request-Id 透出；脏 JSON 不裸抛', () async {
-      final AlipayApiClient withId = clientFor((http.Request request) async =>
-          _json(429, <String, dynamic>{
-            'ok': false,
-            'error': 'RATE_LIMITED',
-            'message': 'slow down',
-          }, requestId: 'rid-429'));
+      final AlipayApiClient withId =
+          clientFor((http.Request request) async => _json(
+              429,
+              <String, dynamic>{
+                'ok': false,
+                'error': 'RATE_LIMITED',
+                'message': 'slow down',
+              },
+              requestId: 'rid-429'));
       final RedeemData limited = await withId.redeem(
         outTradeNo: 'o',
         claimToken: 'c',
@@ -245,13 +254,79 @@ void main() {
       expect(limited.requestId, 'rid-429');
       expect(limited.error?.requestId, 'rid-429');
 
-      final AlipayApiClient dirty = clientFor((http.Request request) async =>
-          http.Response('{not-json', 200));
+      final AlipayApiClient dirty = clientFor(
+          (http.Request request) async => http.Response('{not-json', 200));
       final RedeemData broken = await dirty.redeem(
         outTradeNo: 'o',
         claimToken: 'c',
       );
       expect(broken.error?.code, AlipayErrorCode.malformedResponse);
+    });
+  });
+
+  group('AlipayApiClient.fetchRevokedSerials', () {
+    test('路径 /v1/redeem/revoked、只解析 serial + server_time、带 since 游标', () async {
+      http.Request? captured;
+      final MockClient client = MockClient((http.Request request) async {
+        captured = request;
+        return _json(200, <String, dynamic>{
+          'ok': true,
+          'data': <String, dynamic>{
+            'serials': <int>[1001, 1002],
+            'server_time': '2026-12-18T10:00:00.000000Z',
+          },
+        });
+      });
+      final RevokedSerialSnapshot snapshot = await AlipayApiClient(
+        client: client,
+        baseUrl: _base,
+      ).fetchRevokedSerials(since: '2026-12-17T00:00:00.000000Z');
+
+      expect(captured!.url.path, kAlipayRevokedSerialsPath);
+      expect(captured!.url.queryParameters['since'],
+          '2026-12-17T00:00:00.000000Z');
+      expect(snapshot.ok, isTrue);
+      expect(snapshot.serials, <int>{1001, 1002});
+      expect(snapshot.serverTime, '2026-12-18T10:00:00.000000Z');
+    });
+
+    test('无 since 时不带 query；失败 / 脏响应一律 ok:false（不抛）', () async {
+      http.Request? captured;
+      final MockClient okClient = MockClient((http.Request request) async {
+        captured = request;
+        return _json(200, <String, dynamic>{
+          'ok': true,
+          'data': <String, dynamic>{
+            'serials': <int>[],
+            'server_time': 'cursor-empty',
+          },
+        });
+      });
+      final RevokedSerialSnapshot empty = await AlipayApiClient(
+        client: okClient,
+        baseUrl: _base,
+      ).fetchRevokedSerials();
+      expect(captured!.url.queryParameters, isEmpty);
+      expect(empty.ok, isTrue);
+      expect(empty.serials, isEmpty);
+      expect(empty.serverTime, 'cursor-empty');
+
+      final MockClient offline = MockClient(
+          (http.Request request) async => throw StateError('offline'));
+      final RevokedSerialSnapshot failed = await AlipayApiClient(
+        client: offline,
+        baseUrl: _base,
+      ).fetchRevokedSerials();
+      expect(failed.ok, isFalse);
+      expect(failed.serials, isEmpty);
+
+      final MockClient dirty = MockClient(
+          (http.Request request) async => http.Response('{broken', 200));
+      final RevokedSerialSnapshot malformed = await AlipayApiClient(
+        client: dirty,
+        baseUrl: _base,
+      ).fetchRevokedSerials();
+      expect(malformed.ok, isFalse);
     });
   });
 }

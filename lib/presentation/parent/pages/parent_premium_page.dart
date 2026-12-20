@@ -331,7 +331,8 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
           _snack(t.parent_premium_code_snack_malformed);
         case RedeemActivationResult.invalidCode:
           _snack(t.parent_premium_code_snack_invalid);
-        case RedeemActivationResult.notConfigured || RedeemActivationResult.failed:
+        case RedeemActivationResult.notConfigured ||
+              RedeemActivationResult.failed:
           // 这两种都不是用户的错（配置 / 落库异常）→ 统一「稍后重试或联系我们」，
           // 绝不谎报「激活码无效」而让已付费用户以为自己被骗。
           _snack(t.parent_premium_code_snack_retry);
@@ -430,9 +431,8 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
     try {
       final String? existing =
           ref.read(sharedPreferencesProvider).getString(deviceIdKey);
-      final String id = (existing == null || existing.isEmpty)
-          ? const Uuid().v4()
-          : existing;
+      final String id =
+          (existing == null || existing.isEmpty) ? const Uuid().v4() : existing;
       if (existing == null || existing.isEmpty) {
         await ref.read(sharedPreferencesProvider).setString(deviceIdKey, id);
       }
@@ -468,7 +468,8 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
       AlipayUnlockPhase.awaitingPayment => t.parent_premium_alipay_btn_continue,
       AlipayUnlockPhase.paidAwaitingCode => t.parent_premium_alipay_phase_paid,
       AlipayUnlockPhase.issuing => t.parent_premium_alipay_phase_issuing,
-      AlipayUnlockPhase.unlocked || AlipayUnlockPhase.duplicate =>
+      AlipayUnlockPhase.unlocked ||
+      AlipayUnlockPhase.duplicate =>
         t.parent_premium_alipay_phase_unlocked,
     };
   }
@@ -483,8 +484,7 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
 
   void _snack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   @override
@@ -628,9 +628,7 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
         ),
         TextButton(
           key: kPremiumAlipayReclaimKey,
-          onPressed: _alipayBusy
-              ? null
-              : () => unawaited(_reclaimPaidOrder()),
+          onPressed: _alipayBusy ? null : () => unawaited(_reclaimPaidOrder()),
           child: Text(
             t.parent_premium_alipay_reclaim,
             style: const TextStyle(fontSize: 13),
@@ -749,7 +747,8 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
           Positioned(
             top: -8,
             right: -8,
-            child: Text('👑', style: TextStyle(fontSize: 20 * uiScaleOf(context))),
+            child:
+                Text('👑', style: TextStyle(fontSize: 20 * uiScaleOf(context))),
           ),
         ],
       ),
@@ -785,8 +784,8 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
           const SizedBox(height: 8),
           Text(
             t.parent_premium_unavailable_body,
-            style: const TextStyle(
-                fontSize: 13, height: 1.45, color: _kInkSoft),
+            style:
+                const TextStyle(fontSize: 13, height: 1.45, color: _kInkSoft),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -1022,9 +1021,7 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
       onPressed: (_restoring || _buying) ? null : _restore,
       icon: const Icon(Icons.restore, size: 16),
       label: Text(
-        _restoring
-            ? t.parent_premium_restoring
-            : t.parent_premium_restore,
+        _restoring ? t.parent_premium_restoring : t.parent_premium_restore,
         style: const TextStyle(fontSize: 13),
       ),
       style: TextButton.styleFrom(
@@ -1049,9 +1046,6 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
             t.parent_premium_note_1,
             t.parent_premium_note_android,
             t.parent_premium_note_3,
-            // 技术方案 §9.3 / §11：数字商品激活后不支持退款的声明必须在购买页可见。
-            // 仅支付宝入口启用时追加：对照组测试的 3 条 note 基线保持不变。
-            if (_usesAlipay) t.parent_premium_alipay_note_refund,
           ]
         : <String>[
             t.parent_premium_note_1,
@@ -1094,6 +1088,36 @@ class _ParentPremiumPageState extends ConsumerState<ParentPremiumPage> {
                 ],
               ),
             ),
+          // 技术方案 §9.3 / §11：退款声明必须与沉底浅色 note 视觉分离——
+          // 单独一条带图标 + 边框的强调条，字号更重；文案一字不改，仍是单个 Text。
+          if (_usesAlipay) ...<Widget>[
+            const SizedBox(height: 2),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _kInkSoft),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Icon(Icons.info_outline, size: 17, color: _kInk),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      t.parent_premium_alipay_note_refund,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.35,
+                        color: _kInk,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1113,9 +1137,7 @@ class PremiumStatusText extends ConsumerWidget {
     final bool unlocked = e.isPremium;
     final AppLocalizations t = l10nOf(context);
     return Text(
-      unlocked
-          ? t.parent_premium_pill_unlocked
-          : t.parent_premium_pill_locked,
+      unlocked ? t.parent_premium_pill_unlocked : t.parent_premium_pill_locked,
       style: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w600,
@@ -1239,8 +1261,7 @@ class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
   void _submit() {
     final String code = _controller.text.trim();
     if (code.isEmpty) {
-      setState(
-          () => _error = widget.t.parent_premium_code_snack_malformed);
+      setState(() => _error = widget.t.parent_premium_code_snack_malformed);
       return;
     }
     Navigator.of(context).pop(code);
@@ -1256,7 +1277,8 @@ class _RedeemCodeDialogState extends State<_RedeemCodeDialog> {
         children: <Widget>[
           Text(
             widget.t.parent_premium_code_dialog_hint,
-            style: const TextStyle(fontSize: 13, height: 1.45, color: _kInkSoft),
+            style:
+                const TextStyle(fontSize: 13, height: 1.45, color: _kInkSoft),
           ),
           const SizedBox(height: 12),
           TextField(

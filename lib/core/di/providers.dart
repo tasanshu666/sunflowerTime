@@ -80,6 +80,7 @@ import 'package:sunflower_time/domain/services/account_service.dart';
 import 'package:sunflower_time/domain/services/wish_orchestration_service.dart';
 import 'package:sunflower_time/domain/services/entitlement_service.dart';
 import 'package:sunflower_time/domain/services/alipay_unlock_controller.dart';
+import 'package:sunflower_time/domain/services/revocation_sync_service.dart';
 import 'package:sunflower_time/domain/services/weekly_pool_service.dart';
 import 'package:sunflower_time/domain/services/redemption_orchestration_service.dart';
 import 'package:sunflower_time/domain/services/plant_growth_service.dart';
@@ -98,7 +99,8 @@ import 'package:sunflower_time/presentation/child/state/wish_state.dart'
 
 /// SharedPreferences 实例（main 初始化后 override 注入，见 main.dart）。
 final sharedPreferencesProvider = Provider<SharedPreferences>(
-  (ref) => throw UnimplementedError('sharedPreferencesProvider 必须在 main 中 override'),
+  (ref) =>
+      throw UnimplementedError('sharedPreferencesProvider 必须在 main 中 override'),
 );
 
 /// 系统安全区（家长 PIN 哈希 + salt）。
@@ -149,6 +151,7 @@ final eyeCareLogRepositoryProvider = Provider<EyeCareLogRepository>(
   (ref) => EyeCareLogLocalRepository(ref.watch(appDatabaseProvider),
       account: ref.watch(accountServiceProvider)),
 );
+
 /// 本地植物仓储单例（同时实现 [PlantRepository] 与 [BloomRewardRepository]，
 /// 共用同一 [AppDatabase]）；两个接口各暴露一个 Provider 供不同消费方注入。
 final plantLocalRepositoryProvider = Provider<PlantLocalRepository>(
@@ -182,8 +185,7 @@ final emptyPotServiceProvider = Provider<EmptyPotService>(
   (ref) => EmptyPotService(
     disturbances: ref.watch(potDisturbanceRepositoryProvider),
     ledger: ref.watch(sunlightRepositoryProvider),
-    onEconomyChanged: () =>
-        ref.read(economyRevisionProvider.notifier).state++,
+    onEconomyChanged: () => ref.read(economyRevisionProvider.notifier).state++,
   ),
 );
 final rewardRepositoryProvider = Provider<RewardRepository>(
@@ -263,7 +265,8 @@ final antiAddictionServiceProvider = Provider<AntiAddictionService>(
 final restSatisfiedProvider = StateProvider<bool>((ref) => false);
 
 /// 单例音频服务（M2 音频模块，§1.1）。跨 focus/settle 页面复用，避免重复 new 播放器。
-final audioServiceProvider = Provider<AudioService>((ref) => AudioService.instance);
+final audioServiceProvider =
+    Provider<AudioService>((ref) => AudioService.instance);
 
 // ── M2 经济与商店核销：服务装配（T-C 独占本段）────────────────────────────
 
@@ -319,9 +322,8 @@ final childAgeTierProvider = FutureProvider.autoDispose<AgeTier>((ref) async {
   final AccountService account = ref.watch(accountServiceProvider);
   try {
     // 🔴 有界等待（Q-E 先例）：档案源不可用 → 超时回退 null 落全局 settings 兜底。
-    final ChildProfile? profile = await account
-        .currentProfile()
-        .timeout(kChildProfileReadTimeout);
+    final ChildProfile? profile =
+        await account.currentProfile().timeout(kChildProfileReadTimeout);
     if (profile != null) return profile.ageTier;
   } catch (_) {
     // 档案源不可用 → 落下方全局 settings 兜底。
@@ -332,8 +334,10 @@ final childAgeTierProvider = FutureProvider.autoDispose<AgeTier>((ref) async {
 /// 周阳光池服务（§3.2 / §4.1）：取/建/重置周池；C90-C 同日二次修订起注入
 /// [AccountService] —— 周池预算按当前孩子年级默认值派生（300/600/不限）。
 final weeklyPoolServiceProvider = Provider<WeeklyPoolService>((ref) =>
-    WeeklyPoolService(ref.watch(weeklyPoolRepositoryProvider),
-        ref.watch(settingsRepositoryProvider), ref.watch(trackingRepositoryProvider),
+    WeeklyPoolService(
+        ref.watch(weeklyPoolRepositoryProvider),
+        ref.watch(settingsRepositoryProvider),
+        ref.watch(trackingRepositoryProvider),
         account: ref.watch(accountServiceProvider)));
 
 /// 经济数据修订号（M2 家长-孩子同步）。
@@ -393,15 +397,15 @@ final currentPlantPerkProvider = FutureProvider<PlantPerk>((ref) async {
 
 /// 兑换编排服务（§3.2 / §4.1–4.3）：submit / verify / releaseQueue / pendingList。
 final redemptionOrchestrationServiceProvider =
-    Provider<RedemptionOrchestrationService>((ref) =>
-        RedemptionOrchestrationService(
-          reward: ref.watch(rewardRepositoryProvider),
-          pools: ref.watch(weeklyPoolServiceProvider),
-          ledger: ref.watch(sunlightRepositoryProvider),
-          tracking: ref.watch(trackingRepositoryProvider),
-          account: ref.watch(accountServiceProvider),
-          settings: ref.watch(settingsRepositoryProvider),
-        ));
+    Provider<RedemptionOrchestrationService>(
+        (ref) => RedemptionOrchestrationService(
+              reward: ref.watch(rewardRepositoryProvider),
+              pools: ref.watch(weeklyPoolServiceProvider),
+              ledger: ref.watch(sunlightRepositoryProvider),
+              tracking: ref.watch(trackingRepositoryProvider),
+              account: ref.watch(accountServiceProvider),
+              settings: ref.watch(settingsRepositoryProvider),
+            ));
 
 /// 植物养成服务（M3 T02）：种植 / 浇水 / 施肥 / 救回 / 扩容 / 计时成长。
 ///
@@ -421,8 +425,7 @@ final plantGrowthServiceProvider = Provider<PlantGrowthService>(
     account: ref.watch(accountServiceProvider),
     // 阶段 4 域层防线：花盆扩容按档位上限（免费 4 / 买断 12），防绕过 UI 顶满。
     entitlement: ref.watch(entitlementServiceProvider),
-    onEconomyChanged: () =>
-        ref.read(economyRevisionProvider.notifier).state++,
+    onEconomyChanged: () => ref.read(economyRevisionProvider.notifier).state++,
   ),
 );
 
@@ -537,9 +540,8 @@ final taskCheckInServiceProvider = Provider<TaskCheckInService>(
   (ref) {
     // A-T03：愿望任务能力探测（测试 Fake 未实现 ⇒ null ⇒ 走既有成长路径）。
     final TaskRepository tasks = ref.watch(taskRepositoryProvider);
-    final WishTaskReadBridge? wishTasks = tasks is WishTaskReadBridge
-        ? tasks as WishTaskReadBridge
-        : null;
+    final WishTaskReadBridge? wishTasks =
+        tasks is WishTaskReadBridge ? tasks as WishTaskReadBridge : null;
     final WishFocusSettlementWriter? wishWriter =
         tasks is WishFocusSettlementWriter
             ? tasks as WishFocusSettlementWriter
@@ -865,6 +867,54 @@ final Provider<AlipayUnlockController> alipayUnlockControllerProvider =
     activator: activator,
   );
 });
+
+/// 吊销名单 HTTP 源（惰性；与下单客户端各自独立的轻量 `http.Client`）。
+///
+/// 单独登记为 `RevokedSerialSource` 而不是复用 `alipayApiClientProvider`：
+/// 测试可用 `overrideWithValue` 注入假源，且不必给 `AlipayApi` 端口加方法
+/// （29 个 Fake 实现零编译影响）。
+final Provider<RevokedSerialSource> revokedSerialSourceProvider =
+    Provider<RevokedSerialSource>(
+  (ref) => AlipayApiClient(),
+);
+
+/// 吊销服务：仓储适配 → 只走 `EntitlementRepository.clear()`（四键安全区，
+/// 绝不 `deleteAll()`）；刷新同时覆盖 UI 快照与领域层两个内存源。
+final Provider<RevocationSyncService> revocationSyncServiceProvider =
+    Provider<RevocationSyncService>((ref) {
+  return RevocationSyncService(
+    source: ref.watch(revokedSerialSourceProvider),
+    store: _RevocableTicketStoreAdapter(
+      ref.watch(entitlementRepositoryProvider),
+    ),
+    refresh: () async {
+      await ref.read(entitlementServiceProvider).refresh();
+      // 与 `debugSetPremiumUnlock(ref, false)` 同一套三写：开关 / UI 快照 / 领域层。
+      ref.read(debugPremiumUnlockProvider.notifier).state = false;
+      ref.read(entitlementProvider.notifier).state = Entitlement.free;
+    },
+  );
+});
+
+/// 吊销服务 ↔ 权益仓储的窄适配（只暴露序号读取与 clear 两件事）。
+class _RevocableTicketStoreAdapter implements RevocableTicketStore {
+  const _RevocableTicketStoreAdapter(this._repository);
+
+  final EntitlementRepository _repository;
+
+  @override
+  Future<int?> readRedeemSerial() async {
+    try {
+      final current = await _repository.read();
+      return current.redeemSerial;
+    } catch (_) {
+      return null; // 读不到票据 ⇒ 视作无票据，绝不影响解锁。
+    }
+  }
+
+  @override
+  Future<void> clear() => _repository.clear();
+}
 
 /// 无激活能力的降级实现（仅测试 Fake 服务命中；生产恒走 `MatrixEntitlementService`）。
 class _NoOpRedeemCodeActivator implements RedeemCodeActivator {

@@ -8026,6 +8026,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'驳回'**
   String get parent_wish_reject;
+
+  /// No description provided for @premium_revoked_dialog_title.
+  ///
+  /// In zh, this message translates to:
+  /// **'权益已撤销'**
+  String get premium_revoked_dialog_title;
+
+  /// No description provided for @premium_revoked_dialog_body.
+  ///
+  /// In zh, this message translates to:
+  /// **'该订单已全额退款，对应激活码已被吊销。为保护付费内容，本地权益票据将被清除，App 会回到免费档。如有疑问请查看购买页的退款说明。'**
+  String get premium_revoked_dialog_body;
+
+  /// No description provided for @premium_revoked_dialog_confirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'我知道了'**
+  String get premium_revoked_dialog_confirm;
 }
 
 class _AppLocalizationsDelegate

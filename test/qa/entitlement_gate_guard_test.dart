@@ -27,6 +27,11 @@ final Set<String> _whitelist = <String>{
   'lib/domain/entities/entitlement.dart',
   'lib/domain/services/entitlement_service.dart',
   'lib/domain/repositories/entitlement_repository.dart',
+  // 联网吊销同步（Android 官网直供版）：读票据序号 + 命中后经 UI 确认再清票据，
+  // 是权益链路的合法组成部分（不在任何解锁判定必经路径上）。
+  'lib/domain/services/revocation_sync_service.dart',
+  'lib/presentation/shared/revocation_sync_gate.dart',
+  'lib/data/remote/alipay_api_client.dart',
   'lib/core/constants/entitlement_matrix.dart',
   'lib/core/constants/iap_product_ids.dart',
   'lib/data/local/secure_entitlement_store.dart',
@@ -82,7 +87,8 @@ final Set<String> _whitelist = <String>{
 
 /// 权益命名空间标识符（词边界、大小写敏感）。
 final List<RegExp> _tokens = <RegExp>[
-  RegExp(r'\bEntitlement'), // Entitlement / EntitlementTier / EntitlementService / ...
+  RegExp(
+      r'\bEntitlement'), // Entitlement / EntitlementTier / EntitlementService / ...
   RegExp(r'\bFeatureKey\b'),
   RegExp(r'\bFeatureRule\b'),
   RegExp(r'\bRestoreResult\b'),
@@ -113,6 +119,9 @@ void main() {
       'lib/domain/entities/entitlement.dart',
       'lib/domain/services/entitlement_service.dart',
       'lib/domain/repositories/entitlement_repository.dart',
+      'lib/domain/services/revocation_sync_service.dart',
+      'lib/presentation/shared/revocation_sync_gate.dart',
+      'lib/data/remote/alipay_api_client.dart',
       'lib/core/constants/entitlement_matrix.dart',
       'lib/core/constants/iap_product_ids.dart',
       'lib/data/local/secure_entitlement_store.dart',

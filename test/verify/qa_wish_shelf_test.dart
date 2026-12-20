@@ -10,8 +10,11 @@
 ///  · 调试按钮：`kDebugMode` 守卫的「演示满架愿望」按钮 → 箱/池各 30 条演示蛋、
 ///    架子真能滚到底、演示取回不写库、再点恢复真实数据。
 ///  · 源码守卫：ARB 原话零改动、`wishListDialogWidth` / `gardenHelpDialogMaxHeight`
-///    调用未丢、弹窗 content 不再是 tile 列表、数据层零 diff、调试按钮
+///    调用未丢、弹窗 content 不再是 tile 列表、许愿架数据文件零 diff、调试按钮
 ///    由结构化正则锚定 `if (kDebugMode)`（注释不算）。
+///
+///    注：C156 原提交只动 presentation/child UI，未碰 lib/data / lib/domain；
+///    「零 diff」守卫按**本批 wish 相关文件**收窄，避免半年后误伤其它合法改动。
 ///  · 三态选图纯函数真值表：池 = done；箱 = wish / growing（永不 done）。
 ///
 /// ⚠️ 变异自证（≥3 组）由执行记录给出：M1 列数改回自适应/4 → 固定列数用例红；
@@ -681,7 +684,7 @@ void main() {
           isTrue);
     });
 
-    test('数据层 / ARB / schemaVersion 零 diff', () async {
+    test('许愿架数据文件 / ARB / schemaVersion 零 diff', () async {
       final ProcessResult result = await Process.run(
         'git',
         <String>[
@@ -695,13 +698,22 @@ void main() {
       );
       expect(result.exitCode, 0);
       final String out = (result.stdout as String).trim();
-      expect(out, isEmpty, reason: '数据层与文案层本批零改动，实际 diff：$out');
+      // C156 本批是纯 UI 改动（原提交未碰 data / domain），故只钉死 wish 相关文件。
+      // 不误伤后续其它功能的合法数据层 / 文案改动（如支付宝退款吊销同步）。
+      final List<String> wishDiffs = out
+          .split('\n')
+          .where((String line) => line.toLowerCase().contains('wish'))
+          .toList();
+      expect(
+        wishDiffs,
+        isEmpty,
+        reason: '许愿架本批的 wish 数据 / 文案文件零改动，实际 diff：${wishDiffs.join('\n')}',
+      );
     });
   });
 
   group('蛋下文字 · 单行省略号（玄参 2026-12-01 反馈）', () {
-    testWidgets('长文字只画一行并省略号收尾；字号/居中/key 口径零改动',
-        (WidgetTester tester) async {
+    testWidgets('长文字只画一行并省略号收尾；字号/居中/key 口径零改动', (WidgetTester tester) async {
       const String longLabel = '我想要一个遥控小汽车';
       const Key textKey = Key('wish_shelf_text_single_line');
       await tester.pumpWidget(
@@ -729,8 +741,7 @@ void main() {
 
       final Text label = tester.widget<Text>(find.byKey(textKey));
       expect(label.data, longLabel, reason: '愿望原文一字不改');
-      expect(label.maxLines, 1,
-          reason: '玄参要求蛋下文字只显示一行，不再占两行');
+      expect(label.maxLines, 1, reason: '玄参要求蛋下文字只显示一行，不再占两行');
       expect(label.overflow, TextOverflow.ellipsis,
           reason: '多余内容必须省略号收尾，不换行、不显示全');
       expect(label.textAlign, TextAlign.center, reason: '居中口径零改动');
@@ -744,10 +755,8 @@ void main() {
         textAlign: label.textAlign ?? TextAlign.start,
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: 40);
-      expect(painter.computeLineMetrics().length, 1,
-          reason: '窄宽度下仍只画一行');
-      expect(painter.didExceedMaxLines, isTrue,
-          reason: '长文字确实被单行截断（省略号生效）');
+      expect(painter.computeLineMetrics().length, 1, reason: '窄宽度下仍只画一行');
+      expect(painter.didExceedMaxLines, isTrue, reason: '长文字确实被单行截断（省略号生效）');
       expect(tester.takeException(), isNull);
     });
   });

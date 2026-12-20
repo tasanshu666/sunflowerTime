@@ -8,6 +8,7 @@ hands out codes that were pre-signed offline.
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import html
 import logging
@@ -43,6 +44,9 @@ db.init_db(settings.database_path)
 
 SUCCESS_STATUSES = frozenset({"TRADE_SUCCESS", "TRADE_FINISHED"})
 PAYABLE_STATUSES = frozenset({"paid", "issued"})
+# 支付宝全额退款通知：trade_status=TRADE_CLOSED 且**带 refund_fee**。
+# 超时关单同为 TRADE_CLOSED，但没有 refund_fee —— 绝不吊销。
+REFUND_TRADE_STATUS = "TRADE_CLOSED"
 _B32_ALPHABET_DIGITS = 5  # 5 bytes -> exactly 8 base32 chars (no padding)
 _CN_TZ = timezone(timedelta(hours=8))
 
@@ -372,6 +376,11 @@ async def redeem(
                 log.warning("claim token mismatch order=%s token=%s", out_trade_no, mask(claim_token))
                 raise ApiError(403, "CLAIM_TOKEN_MISMATCH", "领取凭据不匹配")
 
+            # 🔴 已退款订单即使历史上发过码也绝不返回码。老 App 只认 unpaid，
+            # 用 reason 字段传递为什么没解锁（新 App 可展示、老 App 不受影响）。
+            if str(order["status"]) == "refunded":
+                return _ok({"status": "unpaid", "reason": "refunded"})
+
             # Idempotency: an already-bound order is read back, never re-issued.
             if order["redeem_code"]:
                 return _ok(
@@ -409,17 +418,164 @@ def _reject_notify(payload: dict[str, str], reason: str) -> PlainTextResponse:
     return PlainTextResponse("failure")
 
 
+def _is_refund_notify(payload: dict[str, str]) -> bool:
+    """Alipay refund notifications carry ``refund_fee`` (timeout closures do not).
+
+    Both payment and refund callbacks arrive at the same notify_url with
+    ``notify_type=trade_status_sync``; there is no separate refund endpoint.
+    """
+    return bool((payload.get("refund_fee") or "").strip())
+
+
+def _revoke_order(
+    conn: Any,
+    out_trade_no: str,
+    refund_fee: str,
+    reason: str,
+) -> bool:
+    """Revoke every issued code of an order and mark it refunded.
+
+    Must be called inside :func:`db.transaction`. Returns False when the order
+    does not exist (the caller still returns ``success`` to Alipay).
+    """
+    now = db.utc_now()
+    order = conn.execute(
+        "SELECT out_trade_no, status, amount FROM orders WHERE out_trade_no=?",
+        (out_trade_no,),
+    ).fetchone()
+    if order is None:
+        log.error("revoke for unknown order=%s reason=%s", out_trade_no, reason)
+        return False
+
+    if str(order["status"]) == "refunded":
+        log.info("revoke already applied order=%s reason=%s", out_trade_no, reason)
+        return True
+
+    revoked = conn.execute(
+        "UPDATE code_pool SET status='revoked', revoked_at=? "
+        "WHERE out_trade_no=? AND status='issued'",
+        (now, out_trade_no),
+    )
+    conn.execute(
+        "UPDATE orders SET status='refunded', refunded_at=?, refund_fee=? "
+        "WHERE out_trade_no=?",
+        (now, refund_fee or str(order["amount"] or ""), out_trade_no),
+    )
+    log.warning(
+        "order revoked order=%s reason=%s codes=%d",
+        out_trade_no,
+        reason,
+        revoked.rowcount,
+    )
+    return True
+
+
+def _handle_refund_notify(payload: dict[str, str]) -> PlainTextResponse:
+    """Record a full refund and revoke the codes bound to that order.
+
+    Signature/app_id/seller_id checks have already passed. Amount is
+    deliberately NOT checked here: historical orders were sold at other
+    prices. Always returns plain ``success`` so Alipay stops retrying, even
+    for replays, unknown orders or partial refunds that we ignore.
+    """
+    trade_status = payload.get("trade_status", "")
+    refund_fee = (payload.get("refund_fee") or "").strip()
+
+    # 部分退款 / 退款失败等状态：只记日志，绝不吊销。
+    if trade_status != REFUND_TRADE_STATUS or not refund_fee:
+        log.info(
+            "refund ignored status=%s fee=%s order=%s",
+            trade_status,
+            refund_fee,
+            mask(payload.get("out_trade_no")),
+        )
+        return PlainTextResponse("success")
+
+    out_trade_no = (payload.get("out_trade_no") or "").strip()
+    trade_no = (payload.get("trade_no") or "").strip()
+    notify_id = (payload.get("notify_id") or "").strip()
+    if not notify_id:
+        # 脏通知没有 notify_id 时仍要防重放：用业务字段派生稳定键。
+        notify_id = "synthetic-" + hashlib.sha256(
+            "|".join(
+                (
+                    out_trade_no,
+                    trade_no,
+                    trade_status,
+                    refund_fee,
+                    payload.get("gmt_refund", ""),
+                )
+            ).encode("utf-8")
+        ).hexdigest()
+
+    with db.connection(settings.database_path) as conn:
+        with db.transaction(conn):
+            inserted = conn.execute(
+                "INSERT OR IGNORE INTO refund_events "
+                "(notify_id, out_trade_no, trade_no, trade_status, refund_fee, "
+                " gmt_refund, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    notify_id,
+                    out_trade_no,
+                    trade_no,
+                    trade_status,
+                    refund_fee,
+                    payload.get("gmt_refund", ""),
+                    db.utc_now_micro(),
+                ),
+            )
+            if inserted.rowcount == 0:
+                log.info("refund replay ignored notify_id=%s", mask(notify_id))
+                return PlainTextResponse("success")
+
+            # out_trade_no 优先；只有它缺失/匹配不到时才用支付宝交易号兜底。
+            matched_no = out_trade_no
+            if matched_no:
+                found = conn.execute(
+                    "SELECT 1 FROM orders WHERE out_trade_no=?", (matched_no,)
+                ).fetchone()
+                if found is None:
+                    matched_no = ""
+            if not matched_no and trade_no:
+                found = conn.execute(
+                    "SELECT out_trade_no FROM orders WHERE alipay_trade_no=? "
+                    "ORDER BY created_at DESC LIMIT 1",
+                    (trade_no,),
+                ).fetchone()
+                if found is not None:
+                    matched_no = str(found["out_trade_no"])
+
+            if matched_no:
+                _revoke_order(conn, matched_no, refund_fee, "alipay_refund")
+            else:
+                log.error(
+                    "refund for unknown order=%s trade=%s notify=%s",
+                    mask(out_trade_no),
+                    mask(trade_no),
+                    mask(notify_id),
+                )
+
+    return PlainTextResponse("success")
+
+
 @app.post("/v1/alipay/notify")
 async def alipay_notify(
     payload: dict[str, str] = Depends(_notify_form),
     verified: bool = Depends(verify_notify),
 ) -> PlainTextResponse:
-    """Verify and record a payment notification. Response is plain text only."""
+    """Verify and record a payment or full-refund notification (plain text only)."""
     if not verified:
         return _reject_notify(payload, "bad_signature")
 
     if payload.get("app_id") != settings.app_id:
         return _reject_notify(payload, "bad_app_id")
+    if payload.get("seller_id") != settings.seller_id:
+        return _reject_notify(payload, "bad_seller_id")
+
+    # 🔴 退款分支必须在金额校验之前：历史订单的成交价可能不是当前 settings.amount。
+    if _is_refund_notify(payload):
+        return _handle_refund_notify(payload)
+
     if payload.get("total_amount") != settings.amount:
         # String comparison — never float. Wrong amount is an attack signal.
         log.error(
@@ -431,8 +587,6 @@ async def alipay_notify(
         return _reject_notify(payload, "bad_amount")
     if payload.get("trade_status") not in SUCCESS_STATUSES:
         return _reject_notify(payload, "bad_trade_status")
-    if payload.get("seller_id") != settings.seller_id:
-        return _reject_notify(payload, "bad_seller_id")
 
     out_trade_no = payload.get("out_trade_no", "")
     trade_no = payload.get("trade_no", "")
@@ -462,6 +616,46 @@ async def alipay_notify(
 
     log.info("notify accepted order=%s trade=%s", out_trade_no, mask(trade_no))
     return PlainTextResponse("success")
+
+
+# ---------------------------------------------------------------------------
+# 增量吊销名单：只暴露 serial，绝不返回 code / 订单号 / claim_token
+# ---------------------------------------------------------------------------
+@app.get("/v1/redeem/revoked")
+async def revoked_serials(
+    request: Request,
+    since: str = Query(""),
+) -> JSONResponse:
+    """Return revoked serials for online best-effort entitlement sync.
+
+    The payload is intentionally minimal: serial numbers only. A client that
+    has no matching serial (or no network at all) keeps its locally verified
+    entitlement untouched. ``server_time`` is the cursor for the next call.
+    """
+    ip = _client_ip(request)
+    if not rate_limiter.check(
+        f"revoked:{ip}",
+        settings.revoked_rate_window_seconds,
+        settings.revoked_rate_max,
+    ):
+        raise ApiError(429, "RATE_LIMITED", "查询过于频繁，请稍后再试")
+
+    with db.connection(settings.database_path) as conn:
+        if since:
+            rows = conn.execute(
+                "SELECT serial FROM code_pool "
+                "WHERE status='revoked' AND revoked_at >= ? "
+                "ORDER BY revoked_at LIMIT 1000",
+                (since,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT serial FROM code_pool WHERE status='revoked' "
+                "ORDER BY revoked_at LIMIT 1000"
+            ).fetchall()
+
+    serials = sorted({int(row["serial"]) for row in rows})
+    return _ok({"serials": serials, "server_time": db.utc_now_micro()})
 
 
 # ---------------------------------------------------------------------------
@@ -504,6 +698,13 @@ input{{padding:6px;width:320px}} button{{padding:6px 16px}} .msg{{background:#f4
   {token_field}
   <label><input type="checkbox" name="force" value="1" /> 强制发码（仅在确认已付款且 notify 丢失时勾选）</label><br /><br />
   <button type="submit">一键发码</button>
+</form>
+<hr />
+<h2>手动吊销（全额退款兜底）</h2>
+<form method="post" action="/admin/revoke">
+  <label>商户订单号<br /><input name="out_trade_no" required /></label><br /><br />
+  {token_field}
+  <button type="submit">吊销该单激活码</button>
 </form>
 <p><a href="/admin">刷新</a></p>
 </body></html>"""
@@ -572,3 +773,42 @@ async def admin_issue(
                 return _admin_page("补发成功", detail, bool(settings.admin_token))
     except ApiError as exc:
         return _admin_page("补发失败", exc.message, bool(settings.admin_token))
+
+
+@app.post("/admin/revoke", response_class=HTMLResponse)
+async def admin_revoke(
+    request: Request,
+    out_trade_no: str = Form(...),
+    token: str = Form(""),
+) -> HTMLResponse:
+    """Manually revoke a code when the refund notify was missed.
+
+    Uses the same admin-token authentication as ``/admin/issue``. Records an
+    event in ``refund_events`` with a synthetic notify_id so the audit trail
+    stays complete and a repeated click is harmless.
+    """
+    if not _admin_authorized(request, token):
+        return HTMLResponse("FORBIDDEN", status_code=403)
+
+    out_trade_no = out_trade_no.strip()
+    if not out_trade_no:
+        return _admin_page("吊销失败", "订单号不能为空。", bool(settings.admin_token))
+
+    notify_id = "manual-" + hashlib.sha256(out_trade_no.encode("utf-8")).hexdigest()
+    with db.connection(settings.database_path) as conn:
+        with db.transaction(conn):
+            conn.execute(
+                "INSERT OR IGNORE INTO refund_events "
+                "(notify_id, out_trade_no, trade_no, trade_status, refund_fee, "
+                " gmt_refund, created_at) VALUES (?, ?, '', 'MANUAL_REVOKE', '', '', ?)",
+                (notify_id, out_trade_no, db.utc_now_micro()),
+            )
+            found = _revoke_order(conn, out_trade_no, "", "admin_manual")
+
+    if not found:
+        return _admin_page("吊销失败", "订单不存在，请核对商户订单号。", bool(settings.admin_token))
+    return _admin_page(
+        "吊销成功",
+        f"订单 {html.escape(out_trade_no)} 的激活码已吊销，该单已标记为退款。",
+        bool(settings.admin_token),
+    )

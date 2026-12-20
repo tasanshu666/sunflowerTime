@@ -4742,4 +4742,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get parent_wish_reject => 'Reject';
+
+  @override
+  String get premium_revoked_dialog_title => 'Premium access revoked';
+
+  @override
+  String get premium_revoked_dialog_body =>
+      'This order was fully refunded and its activation code has been revoked. To protect paid content, the local entitlement ticket will be removed and the app will return to the free tier. See the refund note on the purchase page if you have questions.';
+
+  @override
+  String get premium_revoked_dialog_confirm => 'Got it';
 }

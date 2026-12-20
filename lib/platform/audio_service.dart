@@ -762,6 +762,28 @@ class AudioService {
   /// 全忙时的轮换游标。
   int _sfxPoolCursor = 0;
 
+  /// 叠加池每槽「占用中」标记（与 [_sfxPool] 一一对应，[kSfxOverlapPoolSize] 槽）。
+  ///
+  /// 🔴 并发连点根因修复（F203 二次修复）：挑槽 → 占位必须在**同一次同步执行**内完成
+  /// （下一个 `await` 之前），否则多支协程会同时挑中同一槽并互相 `stop()` 打断在途
+  /// `setAsset`。每支起播在 `try/finally` 中复位，异常 / 提前 return 也不留僵尸占用。
+  final List<bool> _sfxPoolReserved = List<bool>.filled(
+    kSfxOverlapPoolSize,
+    false,
+    growable: true,
+  );
+
+  /// 叠加池每槽已通过 `setAsset` 加载的资产路径（null = 未加载 / 槽已重建）。
+  ///
+  /// 同路径再次起播时**跳过** `setAsset`，直接 `seek(0)` → `setVolume` → `play()`，
+  /// 从源头消除「`stop()` 打断在途 `setAsset` → 等满 5s 超时 → 重建槽」的静默循环。
+  /// 槽重建时同步置 null（见 [_rebuildSfxPoolSlot]）。
+  final List<String?> _sfxPoolLoadedPath = List<String?>.filled(
+    kSfxOverlapPoolSize,
+    null,
+    growable: true,
+  );
+
   /// 播放一次性音效（**可叠加池通道**，fire-and-forget；F203）。
   ///
   /// 与 [playSfx] 的区别：不共享单播放器、**不打断**任何在播音效——供战斗
@@ -802,31 +824,43 @@ class AudioService {
     while (_sfxPool.length < kSfxOverlapPoolSize) {
       _sfxPool.add(_createSfx());
     }
-    // 挑槽：优先「空闲」（未在播且未卡在加载）；全忙按游标轮换（并推进游标）。
+    // 挑槽：优先「空闲」（未在播、未卡在加载、且未被另一路并发占位）；
+    // 全忙按游标轮换（并推进游标）。把 [_sfxPoolReserved] 计入 busy 是连点修复关键：
+    // 同步占位后，后到的并发协程会看到该槽已忙，落到另一个槽。
     final List<bool> busy = <bool>[
-      for (final AudioPlayer? p in _sfxPool)
-        p == null ||
-            p.playing ||
-            p.processingState == ProcessingState.loading ||
-            p.processingState == ProcessingState.buffering,
+      for (int i = 0; i < _sfxPool.length; i++)
+        _sfxPoolReserved[i] ||
+            _sfxPool[i] == null ||
+            _sfxPool[i]!.playing ||
+            _sfxPool[i]!.processingState == ProcessingState.loading ||
+            _sfxPool[i]!.processingState == ProcessingState.buffering,
     ];
     final bool hasFreeSlot = busy.contains(false);
     final int idx = pickSfxPoolSlot(busy: busy, cursor: _sfxPoolCursor);
     if (!hasFreeSlot) {
       _sfxPoolCursor++;
     }
-    final AudioPlayer? player = _sfxPool[idx];
-    if (player == null) return idx; // 播放器构造失败：静默降级
-    // 与单播放器通道同款：SFX 起手压低花园氛围音（ducking），播完恢复。
-    final bool ducked = _duckAmbientForSfx();
-    if (ducked) _armDuckRestore(player);
+    // 🔴 同步占位：必须在下面第一个 `await` 前完成。Dart 单线程事件循环下，同一轮
+    // 微任务里并发的两路调用据此看到彼此的占用，落到不同槽——不再互相 stop 掐断。
+    _sfxPoolReserved[idx] = true;
     try {
+      final AudioPlayer? player = _sfxPool[idx];
+      if (player == null) return idx; // 播放器构造失败：静默降级
+      // 与单播放器通道同款：SFX 起手压低花园氛围音（ducking），播完恢复。
+      final bool ducked = _duckAmbientForSfx();
+      if (ducked) _armDuckRestore(player);
       await player.stop();
-      // F133 同款有界加载：setAsset 被 stop 打断会永不返回，超时即丢弃本槽
-      // （重建播放器，防卡 loading 的槽逐渐占满整池）。
-      if (!await loadAssetBounded(() => player.setAsset(path))) {
-        await _rebuildSfxPoolSlot(idx);
-        return idx;
+      // 🔴 同路径跳过 setAsset：stop() 只复位播放位置、不清空已加载资产，直接
+      // seek(0)→play() 即可。避免高频连点反复 setAsset 被下一支 stop 打断、
+      // 等满 kAmbientSetAssetTimeoutMs 后重建槽（= 连点期间全场静默的根因）。
+      if (_sfxPoolLoadedPath[idx] != path) {
+        // F133 同款有界加载：setAsset 被 stop 打断会永不返回，超时即丢弃本槽
+        // （重建播放器，防卡 loading 的槽逐渐占满整池）。
+        if (!await loadAssetBounded(() => player.setAsset(path))) {
+          await _rebuildSfxPoolSlot(idx);
+          return idx;
+        }
+        _sfxPoolLoadedPath[idx] = path;
       }
       await player.seek(Duration.zero);
       await player.setVolume(volume.clamp(0.0, 1.0));
@@ -834,6 +868,9 @@ class AudioService {
       unawaited(player.play());
     } catch (_) {
       // 该槽播放失败：静默（不重试——池模式下下一支自然补位）。
+    } finally {
+      // 🔴 无论成功 / 失败 / 提前 return，都释放占位（字段维护约定）。
+      _sfxPoolReserved[idx] = false;
     }
     return idx;
   }
@@ -843,6 +880,9 @@ class AudioService {
     if (idx < 0 || idx >= _sfxPool.length) return;
     final AudioPlayer? old = _sfxPool[idx];
     _sfxPool[idx] = _createSfx();
+    // 🔴 新播放器没有任何已加载资产：同步清空路径缓存，否则下一支同路径会被
+    // 误判为「已加载」而跳过 setAsset → 静默无声（字段维护约定）。
+    _sfxPoolLoadedPath[idx] = null;
     unawaited(_disposeQuietly(old));
   }
 
@@ -1896,6 +1936,13 @@ class AudioService {
     _battlePlayer = null;
     _sfxPool.clear();
     _sfxPoolCursor = 0;
+    // F203 连点修复：占位 / 已加载路径与槽位同生命周期，dispose 一并复位（字段维护约定）。
+    _sfxPoolReserved
+      ..clear()
+      ..addAll(List<bool>.filled(kSfxOverlapPoolSize, false));
+    _sfxPoolLoadedPath
+      ..clear()
+      ..addAll(List<String?>.filled(kSfxOverlapPoolSize, null));
     // C137：许愿树音一并作废（代际递增 ⇒ 在途循环醒来即退出；等待器全部中断）。
     _wishAmbientGeneration++;
     _wishAmbientLooping = false;
@@ -1953,6 +2000,13 @@ class AudioService {
     _battlePlayer = null;
     _sfxPool.clear();
     _sfxPoolCursor = 0;
+    // F203 连点修复：跨用例残留态一并复位（字段维护约定，与 dispose 对齐）。
+    _sfxPoolReserved
+      ..clear()
+      ..addAll(List<bool>.filled(kSfxOverlapPoolSize, false));
+    _sfxPoolLoadedPath
+      ..clear()
+      ..addAll(List<String?>.filled(kSfxOverlapPoolSize, null));
     _battlePlaying = false;
     _battleWasPlayingBeforeBackground = false;
     // 2) 与播放器绑定的定时器 / 订阅一并作废（否则它们仍引用旧播放器）。

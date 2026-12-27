@@ -363,8 +363,10 @@ class _ChildProfilePageState extends ConsumerState<ChildProfilePage>
         _totalSessions = stats.totalSessions;
         _totalValidDays = stats.totalValidDays;
         _totalCheckIns = checkIns;
+        // 累计制口径（玄参 2026-12 拍板）：曾开过花的株数（bloomCount ≥ 1），
+        // 含花谢后 growing / wilting / dead；不再用瞬时 status == bloomed。
         _bloomedPlants =
-            plants.where((Plant p) => p.status == PlantStatus.bloomed).length;
+            plants.where((Plant p) => p.bloomCount >= 1).length;
         // C90-C：当前孩子已种植过的物种（distinct speciesId）。
         final Set<String> speciesIds =
             species.map((PlantSpecies s) => s.id).toSet();

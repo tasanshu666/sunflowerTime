@@ -22,6 +22,7 @@ import 'package:sunflower_time/core/di/providers.dart';
 import 'package:sunflower_time/core/i18n/app_language.dart';
 import 'package:sunflower_time/core/i18n/app_locale_controller.dart';
 import 'package:sunflower_time/domain/entities/check_in.dart';
+import 'package:sunflower_time/domain/entities/enums.dart';
 import 'package:sunflower_time/domain/entities/focus_session.dart';
 import 'package:sunflower_time/domain/entities/focus_stats.dart';
 import 'package:sunflower_time/domain/entities/plant.dart';
@@ -111,8 +112,13 @@ class _FakeTaskRepository implements TaskRepository {
 }
 
 class _FakePlantRepository implements PlantRepository {
+  _FakePlantRepository({List<Plant> plants = const <Plant>[]})
+      : _plants = plants;
+
+  final List<Plant> _plants;
+
   @override
-  Future<List<Plant>> plants() async => <Plant>[];
+  Future<List<Plant>> plants() async => _plants;
   @override
   Future<Plant?> plant(String id) async => null;
   @override
@@ -253,6 +259,75 @@ void main() {
       expect(find.text('Pest removal'), findsOneWidget);
       expect(find.text('Guard battles'), findsOneWidget);
       expect(find.text('$kWater times'), findsOneWidget);
+    });
+  });
+
+  group('「我的」页 · 累计开花植物', () {
+    testWidgets('按 bloomCount ≥ 1 计曾开过花的株数，而非当前 status == bloomed',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final DateTime now = DateTime(2026, 12, 20);
+      Plant plantOf({
+        required String id,
+        required int potIndex,
+        required PlantStatus status,
+        required int bloomCount,
+      }) =>
+          Plant(
+            id: id,
+            speciesId: 'species_sunflower',
+            potIndex: potIndex,
+            stage: PlantStage.adult,
+            stageStartedAt: now,
+            growthFactor: 1.0,
+            status: status,
+            plantedAt: now,
+            bloomCount: bloomCount,
+          );
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: <Override>[
+          focusRepositoryProvider.overrideWithValue(_FakeFocusRepository()),
+          taskRepositoryProvider.overrideWithValue(_FakeTaskRepository()),
+          plantRepositoryProvider.overrideWithValue(_FakePlantRepository(
+            plants: <Plant>[
+              // 花谢后回到 growing，但已开过 2 次 → 计 1 株
+              plantOf(
+                  id: 'p_faded',
+                  potIndex: 0,
+                  status: PlantStatus.growing,
+                  bloomCount: 2),
+              // 当前正在开花 → 计 1 株
+              plantOf(
+                  id: 'p_blooming',
+                  potIndex: 1,
+                  status: PlantStatus.bloomed,
+                  bloomCount: 1),
+              // 从未开花 → 不计
+              plantOf(
+                  id: 'p_never',
+                  potIndex: 2,
+                  status: PlantStatus.growing,
+                  bloomCount: 0),
+            ],
+          )),
+          sunlightRepositoryProvider
+              .overrideWithValue(_FakeSunlightRepository()),
+        ],
+        child: const MaterialApp(home: Scaffold(body: ChildProfilePage())),
+      ));
+      for (int i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.text('累计开花植物').evaluate().isNotEmpty) break;
+      }
+
+      expect(find.text('累计开花植物'), findsOneWidget);
+      expect(find.text('2 株'), findsOneWidget,
+          reason: '累计开花植物 = 曾开过花的株数（2 株），而非当前开花数（1 株）');
+      expect(find.text('1 株'), findsNothing);
     });
   });
 }

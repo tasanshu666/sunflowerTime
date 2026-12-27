@@ -362,8 +362,10 @@ class _SettlePageState extends ConsumerState<SettlePage>
       }
       final List<Plant> plants =
           await ref.read(plantRepositoryProvider).plants();
+      // 累计口径（同「我的」页）：曾开过花即达成（bloomCount ≥ 1），
+      // 花谢后 status 回到 growing 也能正确触发里程碑。
       final int bloomed =
-          plants.where((Plant p) => p.status == PlantStatus.bloomed).length;
+          plants.where((Plant p) => p.bloomCount >= 1).length;
       if (bloomed >= kMilestoneFirstBloomCount) {
         await memoir.recordMilestone(kMilestoneFirstBloomType, now);
       }

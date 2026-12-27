@@ -1385,3 +1385,14 @@ UPDATE plants SET stage = 0, growth_progress = 0.0, stage_started_at = <unix秒>
 | **测试** | `test/guard/guard_energy_persistence_test.dart` 就近补 2 条：① 设 20 实际 16（80%）→ 发 1 颗 + 账本含该 id + 重复读仍 1（幂等）；② 实际 14 不发 / 恰好 15（75%）发且只有该条入账。`seedFocus` 增 `plannedMin`/`actualFocusMin` 可选参，默认值保持原 3 处调用零改动。断言全写死字面量，非同源假绿。 |
 | **复验** | 工程师定向 3/3 绿 + 全量 **6003 绿 / 1 红**；QA 独立复验 **IS_PASS: YES**：改动范围审计 PASS（focus_validity.dart 零 diff、未碰 iOS/支付、其余内联实现全未动）、定向守卫 3/3、公共判定 17/17、analyze 0e/0w/76i。唯一红项 `qa_wish_shelf_test.dart`「数据层/ARB/schemaVersion 零 diff」是上批「愿望展示架」遗留守卫（硬要求 `lib/domain` 零改动），本次必须改该目录 ⇒ 结构性冲突、非功能回归，commit 后自动转绿。 |
 | **状态** | ✅ 代码 + 测试 + 文档已同步；⏳ **待玄参真机复测**（设 20 分钟、16 分钟退出应发 1 颗豆）；✅ 已授权提交（提交号以 `git log --oneline -1` 为准）。 |
+
+## F219 · 🔴 「累计开花植物」花谢后掉回 0 + 首株开花里程碑漏记（已修复 · 待真机复测）
+
+| 项 | 内容 |
+|---|---|
+| **发现** | 2026-12-25，玄参报告：孩子端「我的」页「累计开花植物」显示 0，但植物已多次开花。问清口径后玄参拍板「按累计开过花的株数修，并连带修首株开花里程碑」；2026-12-27 玄参「先提交吧」，代码本地提交 `de32e92`。详见裁定表 **C162**。 |
+| **根因（1 项）** | `lib/presentation/child/pages/child_profile_page.dart:366-367` 用瞬时状态 `p.status == PlantStatus.bloomed` 承载「累计开花植物」指标，与 `lib/l10n/app_zh.arb:1008`「累计开花植物 · {count} 株」及 `docs/产品开发文档_M2M3M4.md:930,939`「『我的』页全部用累计指标……一律累计制」冲突。普通花期 3 天 / 精品 4.5 天花谢后 `_applyBloomCycle`（`lib/domain/services/plant_growth_service.dart:1431-1451`）把 status 改回 `growing`，统计即掉回 0；`settle_page.dart:365-368` 里程碑 4「首株植物开花」用同一瞬时判据，花谢后再结算即漏记。`plants.bloomCount` 写入本身正常（`plant_growth_service.dart:1354-1364` 每次开花 `bloomCount += 1`，此前 DEF-1 已修好枯萎养护时清零问题）。 |
+| **修法** | 两处统计判定统一改累计口径：`child_profile_page.dart:366-369` → `plants.where((Plant p) => p.bloomCount >= 1).length`（曾开过花的株数，含花谢后 growing / wilting / dead，单位仍「株」）；`settle_page.dart:365-368` 里程碑 4 同改 `bloomCount >= 1`，花谢后再结算亦能补记。🔴 旧瞬时 `status == bloomed` 口径作废；其余 3 项里程碑条件与 `MemoirService.recordMilestone` 幂等去重、`schemaVersion` 32 / DB 零改动。**已知边界**：植株被 shovel / 死亡硬删行后 `bloomCount` 随行消失，不计入统计与里程碑，彻底解决需另加持久化累计计数（含迁移），本次最小改动未做。 |
+| **测试** | `test/m3/garden_stats_ui_test.dart` +1 例（growing+2 / bloomed+1 / growing+0 → 断言「2 株」而非「1 株」）；新增 `test/m3/settle_first_bloom_milestone_test.dart` +2 例（花谢后 `bloomed` 历史触发里程碑 / `bloomCount:0` 不触发）。 |
+| **复验** | QA 隔离影子工程先红后绿实证新增测试有效（回退旧口径 5 通过 / 2 失败，修复态 7/7）；全量 `flutter test --no-pub` **6010 通过 / 0 失败**（§0 基线 6002，+3 本次新增、+5 既有测试漂移）；`flutter analyze --no-pub` **0 error / 0 warning / 76 info**；路由 **NoOne**。 |
+| **状态** | ✅ 代码 `de32e92` + 本批文档已同步；✅ 玄参 12-27 授权提交推送（提交号以 `git log --oneline -1` 为准）；⏳ 待玄参真机复测。 |
